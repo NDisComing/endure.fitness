@@ -375,3 +375,37 @@ create policy "Coaches can view and manage assessment leads" on public.assessmen
       where profiles.id = (select auth.uid()) and profiles.role = 'coach'
     )
   );
+
+-- 13. HEVY-STYLE WORKOUT SESSIONS LOGBOOK (Client Tracking + Coach Review)
+create table public.workout_sessions (
+  id uuid default gen_random_uuid() primary key,
+  client_id uuid references public.profiles(id) on delete cascade not null,
+  client_name text not null,
+  title text not null,
+  duration_seconds int default 0 not null,
+  total_volume_kg numeric(10,1) default 0 not null,
+  total_sets int default 0 not null,
+  rpe int check (rpe between 1 and 10),
+  client_notes text,
+  exercises jsonb not null default '[]'::jsonb,
+  coach_reviewed boolean default false not null,
+  coach_comment text,
+  reviewed_at timestamptz,
+  completed_at timestamptz default now()
+);
+
+alter table public.workout_sessions enable row level security;
+
+create policy "Clients can manage own workout sessions" on public.workout_sessions
+  for all to authenticated
+  using ((select auth.uid()) = client_id)
+  with check ((select auth.uid()) = client_id);
+
+create policy "Coaches can view and review all workout sessions" on public.workout_sessions
+  for all to authenticated
+  using (
+    exists (
+      select 1 from public.profiles
+      where profiles.id = (select auth.uid()) and profiles.role = 'coach'
+    )
+  );

@@ -528,6 +528,40 @@ export interface ProgramReview {
   submitted_at: string
 }
 
+export interface LoggedExerciseSet {
+  setNum: number
+  weight: number
+  reps: number
+  completed: boolean
+}
+
+export interface LoggedWorkoutExercise {
+  exercise_id: string
+  title: string
+  category: string
+  rest_seconds: number
+  video_url?: string
+  sets: LoggedExerciseSet[]
+}
+
+export interface WorkoutSessionLog {
+  id: string
+  client_id: string
+  client_name: string
+  client_code?: string
+  title: string
+  duration_seconds: number
+  total_volume_kg: number
+  total_sets: number
+  rpe?: number
+  client_notes?: string
+  exercises: LoggedWorkoutExercise[]
+  coach_reviewed: boolean
+  coach_comment?: string
+  reviewed_at?: string
+  completed_at: string
+}
+
 // Initial Mock Seed Data
 const initialCoach: Profile = {
   id: 'coach-1',
@@ -696,6 +730,7 @@ const STORAGE_CLIENTS_KEY = 'endure_stage2_clients_v1'
 const STORAGE_CHECKINS_KEY = 'endure_stage3_checkins_v1'
 const STORAGE_MONTHLY_KEY = 'endure_stage4_monthly_v1'
 const STORAGE_REVIEWS_KEY = 'endure_stage5_reviews_v1'
+const STORAGE_WORKOUT_SESSIONS_KEY = 'endure_workout_sessions_v1'
 
 const loadFromStorage = <T>(key: string, fallback: T): T => {
   if (typeof window === 'undefined') return fallback
@@ -856,6 +891,61 @@ const programReviewsList = ref<ProgramReview[]>(
 const persistReviews = () => {
   if (typeof window !== 'undefined') {
     localStorage.setItem(STORAGE_REVIEWS_KEY, JSON.stringify(programReviewsList.value))
+  }
+}
+
+// Hevy-style completed workout sessions
+const initialWorkoutSessions: WorkoutSessionLog[] = [
+  {
+    id: 'ws-seed-1',
+    client_id: 'client-1',
+    client_name: 'Alex Johnson',
+    client_code: 'EF-001',
+    title: 'Push Day A',
+    duration_seconds: 2880,
+    total_volume_kg: 4180,
+    total_sets: 7,
+    rpe: 8,
+    client_notes: 'Incline DB press felt super smooth today. Zero right shoulder pinch!',
+    exercises: [
+      {
+        exercise_id: 'ex-1',
+        title: 'Incline Dumbbell Press',
+        category: 'Chest',
+        rest_seconds: 90,
+        sets: [
+          { setNum: 1, weight: 30, reps: 10, completed: true },
+          { setNum: 2, weight: 32, reps: 10, completed: true },
+          { setNum: 3, weight: 34, reps: 8, completed: true },
+          { setNum: 4, weight: 34, reps: 8, completed: true }
+        ]
+      },
+      {
+        exercise_id: 'ex-4',
+        title: 'Dumbbell Lateral Raise',
+        category: 'Shoulders',
+        rest_seconds: 60,
+        sets: [
+          { setNum: 1, weight: 12, reps: 15, completed: true },
+          { setNum: 2, weight: 12, reps: 14, completed: true },
+          { setNum: 3, weight: 12, reps: 12, completed: true }
+        ]
+      }
+    ],
+    coach_reviewed: true,
+    coach_comment: 'Great volume jump on Incline Press! Next week aim for 34kg x 9 reps on sets 3 & 4.',
+    reviewed_at: new Date(Date.now() - 18 * 3600 * 1000).toISOString(),
+    completed_at: new Date(Date.now() - 26 * 3600 * 1000).toISOString()
+  }
+]
+
+const workoutSessionsList = ref<WorkoutSessionLog[]>(
+  loadFromStorage<WorkoutSessionLog[]>(STORAGE_WORKOUT_SESSIONS_KEY, initialWorkoutSessions)
+)
+
+const persistWorkoutSessions = () => {
+  if (typeof window !== 'undefined' && isDemoAccount.value) {
+    localStorage.setItem(STORAGE_WORKOUT_SESSIONS_KEY, JSON.stringify(workoutSessionsList.value))
   }
 }
 
@@ -1085,6 +1175,7 @@ export const useEndureStore = () => {
       programReviewsList.value = loadScoped<ProgramReview[]>('reviews', [])
       exercisesList.value = loadScoped<Exercise[]>('exercises', [])
       workoutLogs.value = loadScoped('workout_logs', {})
+      workoutSessionsList.value = loadScoped<WorkoutSessionLog[]>('workout_sessions', [])
       dailyWaterMl.value = loadScoped<number>('water_ml', 0)
       return
     }
@@ -1124,6 +1215,7 @@ export const useEndureStore = () => {
     programReviewsList.value = loadScoped<ProgramReview[]>('reviews', [])
     exercisesList.value = loadScoped<Exercise[]>('exercises', [])
     workoutLogs.value = loadScoped('workout_logs', {})
+    workoutSessionsList.value = loadScoped<WorkoutSessionLog[]>('workout_sessions', [])
     dailyWaterMl.value = loadScoped<number>('water_ml', 0)
   }
 
@@ -1592,6 +1684,85 @@ export const useEndureStore = () => {
     return review
   }
 
+  // Hevy-style Workout Sessions (Client logbook + Coach review)
+  const activeClientWorkoutSessions = computed(() => {
+    return workoutSessionsList.value
+      .filter(s => s.client_id === activeClientId.value)
+      .sort((a, b) => new Date(b.completed_at).getTime() - new Date(a.completed_at).getTime())
+  })
+
+  const pendingWorkoutReviewsCount = computed(() => {
+    return workoutSessionsList.value.filter(s => !s.coach_reviewed).length
+  })
+
+  const getPreviousExerciseSets = (exerciseTitle: string): LoggedExerciseSet[] => {
+    const key = exerciseTitle.trim().toLowerCase()
+    for (const session of activeClientWorkoutSessions.value) {
+      const found = session.exercises.find(e => e.title.trim().toLowerCase() === key)
+      if (found && found.sets.length) return found.sets
+    }
+    return []
+  }
+
+  const saveCompletedWorkout = (payload: {
+    title: string
+    duration_seconds: number
+    rpe?: number
+    client_notes?: string
+    exercises: LoggedWorkoutExercise[]
+  }) => {
+    const client = activeClient.value
+    const cleanedExercises = payload.exercises
+      .map(ex => ({
+        ...ex,
+        sets: ex.sets.filter(s => s.completed)
+      }))
+      .filter(ex => ex.sets.length > 0)
+
+    const totalSets = cleanedExercises.reduce((sum, ex) => sum + ex.sets.length, 0)
+    const totalVolume = cleanedExercises.reduce(
+      (sum, ex) => sum + ex.sets.reduce((sSum, s) => sSum + (Number(s.weight) || 0) * (Number(s.reps) || 0), 0),
+      0
+    )
+
+    const session: WorkoutSessionLog = {
+      id: `ws-${Date.now()}`,
+      client_id: client?.id || activeClientId.value || 'client-1',
+      client_name: client?.full_name || 'Endure Member',
+      client_code: client?.client_code,
+      title: payload.title.trim() || 'Workout Session',
+      duration_seconds: payload.duration_seconds,
+      total_volume_kg: Math.round(totalVolume * 10) / 10,
+      total_sets: totalSets,
+      rpe: payload.rpe,
+      client_notes: payload.client_notes?.trim() || '',
+      exercises: cleanedExercises,
+      coach_reviewed: false,
+      completed_at: new Date().toISOString()
+    }
+
+    workoutSessionsList.value.unshift(session)
+    if (isDemoAccount.value) persistWorkoutSessions()
+    else persistLiveScoped('workout_sessions', workoutSessionsList.value)
+
+    return session
+  }
+
+  const reviewWorkoutSession = (sessionId: string, comment: string) => {
+    const item = workoutSessionsList.value.find(s => s.id === sessionId)
+    if (!item) return null
+    item.coach_reviewed = true
+    item.coach_comment = comment.trim()
+    item.reviewed_at = new Date().toISOString()
+    if (isDemoAccount.value) persistWorkoutSessions()
+    else persistLiveScoped('workout_sessions', workoutSessionsList.value)
+    return item
+  }
+
+  const setWorkoutSessions = (sessions: WorkoutSessionLog[]) => {
+    workoutSessionsList.value = sessions
+  }
+
   const submitWeeklyCheckin = (
     payload: Omit<
       WeeklyCheckin,
@@ -1678,6 +1849,9 @@ export const useEndureStore = () => {
     programReviewsList,
     activeClientReviews,
     pendingRenewalsCount,
+    workoutSessionsList,
+    activeClientWorkoutSessions,
+    pendingWorkoutReviewsCount,
 
     // Actions
     switchRole,
@@ -1704,6 +1878,10 @@ export const useEndureStore = () => {
     submitMonthlyAssessment,
     publishMonthlyReview,
     submitProgramReview,
-    processClientRenewal
+    processClientRenewal,
+    getPreviousExerciseSets,
+    saveCompletedWorkout,
+    reviewWorkoutSession,
+    setWorkoutSessions
   }
 }
