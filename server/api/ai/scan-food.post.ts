@@ -5,15 +5,18 @@ export default defineEventHandler(async (event) => {
   const { imageBase64, mealType = 'Lunch' } = body || {}
 
   const apiKey = config.geminiApiKey || process.env.GEMINI_API_KEY
+  const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash'
 
-  // If Gemini API Key is available, call Gemini 1.5 Flash Vision
+  // If Gemini API Key is available, call Gemini Flash Vision
   if (apiKey && imageBase64) {
     try {
-      // Clean base64 string
+      // Clean base64 string & detect mime type
+      const mimeMatch = imageBase64.match(/^data:(image\/\w+);base64,/)
+      const mimeType = mimeMatch?.[1] || 'image/jpeg'
       const base64Data = imageBase64.replace(/^data:image\/\w+;base64,/, '')
 
-      const prompt = `You are an elite sports nutritionist and computer vision AI for EndureFitness.
-Analyze this meal photo and estimate the food items on the plate.
+      const prompt = `You are an elite sports nutritionist and computer vision AI for EndureFitness (Malaysia).
+Analyze this meal photo and estimate the food items on the plate (recognizing Malaysian/Asian and Western foods accurately).
 Return a STRICT valid JSON object with NO markdown formatting, NO backticks, ONLY JSON in this exact structure:
 {
   "mealType": "${mealType}",
@@ -35,7 +38,7 @@ Return a STRICT valid JSON object with NO markdown formatting, NO backticks, ONL
 }`
 
       const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`,
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -46,7 +49,7 @@ Return a STRICT valid JSON object with NO markdown formatting, NO backticks, ONL
                   { text: prompt },
                   {
                     inlineData: {
-                      mimeType: 'image/jpeg',
+                      mimeType,
                       data: base64Data
                     }
                   }
@@ -68,7 +71,7 @@ Return a STRICT valid JSON object with NO markdown formatting, NO backticks, ONL
           const parsed = JSON.parse(textResponse)
           return {
             success: true,
-            source: 'gemini-1.5-flash',
+            source: model,
             data: parsed
           }
         }
