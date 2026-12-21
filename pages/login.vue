@@ -23,6 +23,11 @@ const errorMsg = ref('')
 const successMsg = ref('')
 
 onMounted(async () => {
+  // Pre-fill from /assessment marketing funnel CTA
+  if (route.query.mode === 'signup') mode.value = 'signup'
+  if (typeof route.query.email === 'string' && route.query.email) email.value = route.query.email
+  if (typeof route.query.name === 'string' && route.query.name) fullName.value = route.query.name
+
   if (auth.isConfigured) {
     const user = await auth.initAuth()
     if (user) {

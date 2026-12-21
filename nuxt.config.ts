@@ -8,6 +8,7 @@ export default defineNuxtConfig({
     '/': { prerender: true },
     '/book': { prerender: true },
     '/api/**': { cors: true },
+    '/dashboard': { ssr: false },
     '/client/**': { ssr: false },
     '/coach/**': { ssr: false }
   },
@@ -62,6 +63,8 @@ export default defineNuxtConfig({
 
   runtimeConfig: {
     geminiApiKey: process.env.GEMINI_API_KEY || '',
+    resendApiKey: process.env.RESEND_API_KEY || '',
+    resendFromEmail: process.env.RESEND_FROM_EMAIL || 'Endure Fitness <onboarding@resend.dev>',
     supabaseSecretKey: process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '',
     supabaseServiceRoleKey: process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '',
     stripeSecretKey: process.env.STRIPE_SECRET_KEY || '',

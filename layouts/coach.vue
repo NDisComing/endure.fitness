@@ -12,6 +12,7 @@ const isSidebarOpen = ref(false)
 
 const coachNav = computed(() => [
   { name: 'Master Dashboard', path: '/coach', icon: 'ph:users-three-fill', badge: store.clientsList.value.length },
+  { name: 'Marketing Leads', path: '/coach/leads', icon: 'ph:funnel-fill' },
   { name: 'Weekly Check-ins', path: '/coach/checkins', icon: 'ph:clipboard-text-fill', badge: store.pendingCheckinReviewsCount.value || undefined },
   { name: 'Monthly Reports', path: '/coach/reports', icon: 'ph:chart-bar-fill', badge: store.pendingMonthlyReviewsCount.value || undefined },
   { name: 'Reviews & Renewals', path: '/coach/reviews', icon: 'ph:star-fill', badge: store.pendingRenewalsCount.value || undefined },

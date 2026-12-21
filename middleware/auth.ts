@@ -17,10 +17,22 @@ export default defineNuxtRouteMiddleware(async (to) => {
       })
     }
 
-    // Protect /coach routes from non-coach accounts
     const userRole = auth.authProfile.value?.role || 'client'
+
+    // Protect /coach routes from non-coach accounts
     if (to.path.startsWith('/coach') && userRole !== 'coach') {
       return navigateTo('/client')
+    }
+
+    // First-time client login gate: redirect to luxury onboarding until Form 01 + 02 are completed
+    const healthStatus = auth.authProfile.value?.health_status || store.activeClient.value?.health_status || 'not_submitted'
+    if (
+      userRole === 'client' &&
+      healthStatus === 'not_submitted' &&
+      to.path.startsWith('/client') &&
+      to.path !== '/client/onboarding'
+    ) {
+      return navigateTo('/client/onboarding')
     }
     return
   }

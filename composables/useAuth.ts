@@ -139,6 +139,68 @@ export const useAuth = () => {
     return navigateTo('/login')
   }
 
+  const markOnboardingCompleteInSupabase = async (
+    assessment: any,
+    screening: any,
+    computedStatus: 'pending' | 'review_required'
+  ) => {
+    if (!supabase || !authUser.value) return
+    const uid = authUser.value.id
+
+    try {
+      await supabase.from('client_assessments').upsert(
+        {
+          client_id: uid,
+          personal_info: assessment.personal,
+          lifestyle_info: assessment.lifestyle,
+          nutrition_info: assessment.nutrition,
+          fitness_info: assessment.fitness,
+          sleep_recovery_info: assessment.sleep_recovery,
+          health_and_goals_info: assessment.health_and_goals,
+          has_health_flags: assessment.has_health_flags,
+          updated_at: new Date().toISOString()
+        },
+        { onConflict: 'client_id' }
+      )
+
+      await supabase.from('health_screenings').upsert(
+        {
+          client_id: uid,
+          parq_answers: screening.parq_answers,
+          parq_flagged: screening.parq_flagged,
+          health_details: screening.health_details,
+          acknowledgements: screening.acknowledgements,
+          consent_coaching_data: screening.consents.coaching_data,
+          consent_health_records: screening.consents.health_records,
+          consent_private_photos: screening.consents.private_progress_photos,
+          consent_marketing_photos: screening.consents.marketing_photos_optional,
+          clearance_status: computedStatus
+        },
+        { onConflict: 'client_id' }
+      )
+
+      await supabase
+        .from('profiles')
+        .update({
+          full_name: assessment.personal.full_name?.trim() || authProfile.value?.full_name,
+          phone_number: assessment.personal.phone?.trim() || null,
+          coaching_duration: assessment.health_and_goals.preferred_duration,
+          health_status: computedStatus
+        })
+        .eq('id', uid)
+
+      if (authProfile.value) {
+        authProfile.value.health_status = computedStatus
+        authProfile.value.coaching_duration = assessment.health_and_goals.preferred_duration
+        if (assessment.personal.full_name?.trim()) {
+          authProfile.value.full_name = assessment.personal.full_name.trim()
+        }
+      }
+    } catch (err) {
+      console.warn('[EndureAuth] Supabase onboarding sync warning:', err)
+    }
+  }
+
   return {
     isConfigured,
     authUser,
@@ -149,6 +211,7 @@ export const useAuth = () => {
     signInWithEmail,
     signUpWithEmail,
     signInWithMagicLink,
-    signOut
+    signOut,
+    markOnboardingCompleteInSupabase
   }
 }

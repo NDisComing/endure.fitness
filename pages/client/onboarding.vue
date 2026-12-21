@@ -1,45 +1,48 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from 'vue'
 import { useEndureStore, type ClientAssessment, type HealthScreening } from '~/composables/useEndureStore'
+import { useAuth } from '~/composables/useAuth'
 
 definePageMeta({
-  layout: 'client',
+  layout: false,
   middleware: ['auth']
 })
 
 useHead({
-  title: 'Client Onboarding & PAR-Q+ | Endure Fitness Online PT'
+  title: 'Personalised Blueprint Setup | Endure Fitness Online PT'
 })
 
 const store = useEndureStore()
-const router = useRouter()
+const auth = useAuth()
 
 const DRAFT_KEY = 'endure_stage1_onboarding_draft_v1'
 const totalSteps = 7
-const currentStep = ref(1)
+const currentStep = ref(0) // 0 = Welcome Splash, 1..7 = Form 01 + Form 02
+const slideDirection = ref<'slide-forward' | 'slide-backward'>('slide-forward')
 const validationError = ref('')
+const submitting = ref(false)
 const submittedResult = ref<{ status: string } | null>(null)
 
 const stepMeta = [
-  { num: 1, title: 'Personal & Body', subtitle: 'Form 01 · Section 1 of 6' },
-  { num: 2, title: 'Daily Lifestyle', subtitle: 'Form 01 · Section 2 of 6' },
-  { num: 3, title: 'Nutrition & Food', subtitle: 'Form 01 · Section 3 of 6' },
-  { num: 4, title: 'Exercise & Fitness', subtitle: 'Form 01 · Section 4 of 6' },
-  { num: 5, title: 'Sleep & Recovery', subtitle: 'Form 01 · Section 5 of 6' },
-  { num: 6, title: 'Health & Goals', subtitle: 'Form 01 · Section 6 of 6' },
-  { num: 7, title: 'PAR-Q+ & Consent', subtitle: 'Form 02 · Health Screening' }
+  { num: 1, tag: 'Step 1 of 7 · Profile', title: 'Tell Us About You', subtitle: 'Your baseline stats help Coach Yondy calculate your exact targets.' },
+  { num: 2, tag: 'Step 2 of 7 · Lifestyle', title: 'Your Daily Rhythm', subtitle: 'Work hours, daily steps, and stress shape a realistic fat-loss plan.' },
+  { num: 3, tag: 'Step 3 of 7 · Nutrition', title: 'Eating Habits & Food', subtitle: 'We build around foods you actually enjoy — no crash dieting.' },
+  { num: 4, tag: 'Step 4 of 7 · Training', title: 'Fitness & Equipment', subtitle: 'Tailored to your gym access, schedule, and exercise preferences.' },
+  { num: 5, tag: 'Step 5 of 7 · Recovery', title: 'Sleep & Recovery', subtitle: 'Results happen when you recover as well as you train.' },
+  { num: 6, tag: 'Step 6 of 7 · Goals', title: 'Health & Your Goal', subtitle: 'Share any medical notes and define your 3, 6, or 12-month target.' },
+  { num: 7, tag: 'Step 7 of 7 · Safety', title: 'PAR-Q+ & Privacy', subtitle: 'Official pre-exercise safety screening & Malaysia PDPA consents.' }
 ]
 
 const createDefaultAssessment = (): Omit<ClientAssessment, 'client_id' | 'submitted_at' | 'has_health_flags'> => ({
   personal: {
-    full_name: store.activeClient.value?.full_name || '',
+    full_name: auth.authProfile.value?.full_name || store.activeClient.value?.full_name || '',
     gender: '',
     dob: '',
     age: null,
     height_cm: null,
     weight_kg: null,
-    email: '',
-    phone: store.activeClient.value?.phone_number || '',
+    email: auth.authUser.value?.email || '',
+    phone: auth.authProfile.value?.phone_number || store.activeClient.value?.phone_number || '',
     occupation: '',
     working_schedule: '',
     nationality: 'Malaysia',
@@ -62,7 +65,7 @@ const createDefaultAssessment = (): Omit<ClientAssessment, 'client_id' | 'submit
     daily_steps: '3,000 – 5,000 steps',
     uses_tracker: 'No',
     stress_level: 5,
-    energy_level: 5,
+    energy_level: 6,
     travel_frequency: 'Rarely',
     challenges: []
   },
@@ -174,7 +177,6 @@ const createDefaultScreening = (): Omit<HealthScreening, 'client_id' | 'submitte
 const form = ref(createDefaultAssessment())
 const screening = ref(createDefaultScreening())
 
-// Restore draft or previously submitted assessment
 onMounted(() => {
   const existingAssessment = store.activeClientAssessment.value
   const existingScreening = store.activeClientScreening.value
@@ -183,6 +185,7 @@ onMounted(() => {
     const { client_id: _sc, submitted_at: _ss, clearance_status: _cs, parq_flagged: _pf, coach_review_notes: _crn, reviewed_at: _ra, ...restScreening } = existingScreening
     form.value = JSON.parse(JSON.stringify(restAssessment))
     screening.value = JSON.parse(JSON.stringify(restScreening))
+    currentStep.value = 1
     return
   }
 
@@ -197,10 +200,17 @@ onMounted(() => {
   } catch {
     // ignore corrupt draft
   }
+
+  if (auth.authUser.value?.email && !form.value.personal.email) {
+    form.value.personal.email = auth.authUser.value.email
+  }
+  if (auth.authProfile.value?.full_name && !form.value.personal.full_name) {
+    form.value.personal.full_name = auth.authProfile.value.full_name
+  }
 })
 
 watch([form, screening, currentStep], () => {
-  if (typeof window !== 'undefined' && !submittedResult.value) {
+  if (typeof window !== 'undefined' && !submittedResult.value && currentStep.value > 0) {
     localStorage.setItem(DRAFT_KEY, JSON.stringify({
       form: form.value,
       screening: screening.value,
@@ -209,13 +219,21 @@ watch([form, screening, currentStep], () => {
   }
 }, { deep: true })
 
-// Option Lists from Brother's Master System
+// Live BMI helper for luxury personal feedback
+const liveBmi = computed(() => {
+  const h = form.value.personal.height_cm
+  const w = form.value.personal.weight_kg
+  if (!h || !w || h < 100 || w < 25) return null
+  const val = w / Math.pow(h / 100, 2)
+  return val.toFixed(1)
+})
+
 const workingSchedules = ['Regular office hours (9am–6pm)', 'Shift work', 'Work from home', 'Freelance / Self-employed', 'Student', 'Others']
 const activityLevels = [
-  { label: 'Sedentary', desc: 'Mostly sitting, little movement' },
-  { label: 'Lightly Active', desc: 'Some walking and daily movement' },
-  { label: 'Moderately Active', desc: 'Regular walking and movement' },
-  { label: 'Very Active', desc: 'Physically demanding job or active lifestyle' }
+  { label: 'Sedentary', desc: 'Mostly sitting, desk job, little movement', icon: 'ph:chair-fill' },
+  { label: 'Lightly Active', desc: 'Some daily walking & light movement', icon: 'ph:footprints-fill' },
+  { label: 'Moderately Active', desc: 'Regular walking & active daily routine', icon: 'ph:person-simple-walk-fill' },
+  { label: 'Very Active', desc: 'Physically demanding work or high movement', icon: 'ph:lightning-fill' }
 ]
 const lifestyleChallenges = [
   'Busy work schedule', 'Long working hours', 'Irregular meal times', 'Lack of sleep',
@@ -247,17 +265,17 @@ const splitRecommendation = computed(() => {
 })
 
 const healthQuestions: { key: keyof typeof form.value.health_and_goals; label: string; allowNA?: boolean }[] = [
-  { key: 'medical_conditions', label: 'Do you have any known medical conditions?' },
-  { key: 'heart_history', label: 'Any history of heart disease or cardiovascular conditions?' },
-  { key: 'blood_pressure', label: 'Do you have high or low blood pressure?' },
-  { key: 'diabetes', label: 'Do you have diabetes or blood sugar-related conditions?' },
-  { key: 'asthma', label: 'Do you have asthma or breathing-related conditions?' },
-  { key: 'chest_pain_dizziness', label: 'Chest pain, dizziness, or fainting during physical activity?' },
+  { key: 'medical_conditions', label: 'Any known medical conditions?' },
+  { key: 'heart_history', label: 'History of heart or cardiovascular conditions?' },
+  { key: 'blood_pressure', label: 'High or low blood pressure?' },
+  { key: 'diabetes', label: 'Diabetes or blood sugar-related conditions?' },
+  { key: 'asthma', label: 'Asthma or breathing-related conditions?' },
+  { key: 'chest_pain_dizziness', label: 'Chest pain, dizziness, or fainting during activity?' },
   { key: 'injuries_chronic_pain', label: 'Any current injuries or chronic pain?' },
-  { key: 'recent_surgery_12m', label: 'Undergone surgery in the past 12 months?' },
-  { key: 'prescribed_medication', label: 'Currently taking any prescribed medication?' },
-  { key: 'doctor_limit_exercise', label: 'Advised by a healthcare professional to limit exercise?' },
-  { key: 'pregnant_postpartum', label: 'Are you pregnant or recently postpartum?', allowNA: true }
+  { key: 'recent_surgery_12m', label: 'Surgery in the past 12 months?' },
+  { key: 'prescribed_medication', label: 'Currently taking prescribed medication?' },
+  { key: 'doctor_limit_exercise', label: 'Advised by a doctor to limit exercise?' },
+  { key: 'pregnant_postpartum', label: 'Pregnant or recently postpartum?', allowNA: true }
 ]
 
 const parqQuestions: { key: keyof typeof screening.value.parq_answers; label: string }[] = [
@@ -270,13 +288,8 @@ const parqQuestions: { key: keyof typeof screening.value.parq_answers; label: st
   { key: 'q7_doctor_supervised_only', label: '7. Has your doctor ever said that you should only do medically supervised physical activity?' }
 ]
 
-const hasHealthFlags = computed(() => {
-  return healthQuestions.some(q => form.value.health_and_goals[q.key] === 'Yes')
-})
-
-const parqFlagged = computed(() => {
-  return Object.values(screening.value.parq_answers).some(v => v === 'Yes')
-})
+const hasHealthFlags = computed(() => healthQuestions.some(q => form.value.health_and_goals[q.key] === 'Yes'))
+const parqFlagged = computed(() => Object.values(screening.value.parq_answers).some(v => v === 'Yes'))
 
 const toggleArrayItem = (arr: string[], item: string) => {
   const idx = arr.indexOf(item)
@@ -289,7 +302,7 @@ const validateCurrentStep = (): boolean => {
   if (currentStep.value === 1) {
     const p = form.value.personal
     if (!p.full_name.trim() || !p.gender || !p.email.trim() || !p.phone.trim()) {
-      validationError.value = 'Please fill in Full Name, Gender, Email, and Contact Number.'
+      validationError.value = 'Please fill in Full Name, Gender, Email, and WhatsApp / Contact Number.'
       return false
     }
     if (!p.height_cm || p.height_cm < 100 || p.height_cm > 250 || !p.weight_kg || p.weight_kg < 25 || p.weight_kg > 300) {
@@ -297,31 +310,26 @@ const validateCurrentStep = (): boolean => {
       return false
     }
   }
-  if (currentStep.value === 2) {
-    if (!form.value.lifestyle.activity_level) {
-      validationError.value = 'Please select your Daily Activity Level.'
-      return false
-    }
+  if (currentStep.value === 2 && !form.value.lifestyle.activity_level) {
+    validationError.value = 'Please choose your Daily Activity Level.'
+    return false
   }
-  if (currentStep.value === 6) {
-    if (!form.value.health_and_goals.primary_goal || !form.value.health_and_goals.preferred_duration) {
-      validationError.value = 'Please select your Primary Fitness Goal and Preferred Coaching Duration.'
-      return false
-    }
+  if (currentStep.value === 6 && (!form.value.health_and_goals.primary_goal || !form.value.health_and_goals.preferred_duration)) {
+    validationError.value = 'Please choose your Primary Fitness Goal and Preferred Coaching Duration.'
+    return false
   }
   if (currentStep.value === 7) {
     if ((hasHealthFlags.value || parqFlagged.value) && !screening.value.health_details.trim()) {
-      validationError.value = 'Because you answered "Yes" to a health or PAR-Q+ question, please provide brief details for Coach Yondy to review.'
+      validationError.value = 'Because you answered "Yes" to a health or PAR-Q+ question, please add brief details for Coach Yondy.'
       return false
     }
-    const allAck = Object.values(screening.value.acknowledgements).every(Boolean)
-    if (!allAck) {
-      validationError.value = 'Please review and confirm all 6 safety & coaching acknowledgements.'
+    if (!Object.values(screening.value.acknowledgements).every(Boolean)) {
+      validationError.value = 'Please confirm all 6 safety & remote coaching acknowledgements.'
       return false
     }
     const c = screening.value.consents
     if (!c.coaching_data || !c.health_records || !c.private_progress_photos) {
-      validationError.value = 'Please confirm the 3 required PDPA coaching consents (marketing photo consent is optional).'
+      validationError.value = 'Please confirm the 3 required PDPA coaching consents (marketing consent is optional).'
       return false
     }
   }
@@ -332,9 +340,16 @@ const scrollToTop = () => {
   if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
+const startAssessment = () => {
+  slideDirection.value = 'slide-forward'
+  currentStep.value = 1
+  scrollToTop()
+}
+
 const nextStep = () => {
   if (!validateCurrentStep()) return
   if (currentStep.value < totalSteps) {
+    slideDirection.value = 'slide-forward'
     currentStep.value++
     scrollToTop()
   }
@@ -342,900 +357,954 @@ const nextStep = () => {
 
 const prevStep = () => {
   validationError.value = ''
-  if (currentStep.value > 1) {
+  if (currentStep.value > 0) {
+    slideDirection.value = 'slide-backward'
     currentStep.value--
     scrollToTop()
   }
 }
 
-const submitAll = () => {
+const submitAll = async () => {
   if (!validateCurrentStep()) return
+  submitting.value = true
 
-  const res = store.submitStage1Onboarding(
-    {
+  try {
+    const assessmentPayload = {
       ...form.value,
       has_health_flags: hasHealthFlags.value
-    },
-    {
+    }
+    const screeningPayload = {
       ...screening.value,
       parq_flagged: parqFlagged.value
     }
-  )
 
-  if (typeof window !== 'undefined') {
-    localStorage.removeItem(DRAFT_KEY)
+    const res = store.submitStage1Onboarding(assessmentPayload, screeningPayload)
+
+    // Sync directly to Supabase if live auth is connected
+    if (auth.isConfigured && auth.authUser.value) {
+      await auth.markOnboardingCompleteInSupabase(
+        assessmentPayload,
+        screeningPayload,
+        res.status === 'review_required' ? 'review_required' : 'pending'
+      )
+    }
+
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem(DRAFT_KEY)
+    }
+
+    submittedResult.value = { status: res.status }
+    scrollToTop()
+  } finally {
+    submitting.value = false
   }
-
-  submittedResult.value = { status: res.status }
-  scrollToTop()
 }
 </script>
 
 <template>
-  <div class="space-y-5 pb-6">
-    <!-- Top Header & Back Link -->
-    <div class="flex items-center justify-between">
-      <NuxtLink to="/client" class="inline-flex items-center gap-1.5 text-xs font-bold text-brand-muted hover:text-brand-charcoal">
-        <Icon name="ph:arrow-left-bold" class="w-4 h-4" />
-        Back to Dashboard
-      </NuxtLink>
-      <span class="text-[10px] font-bold uppercase tracking-widest bg-brand-accent/15 text-brand-accent px-2.5 py-1 rounded-full">
-        Stage 1 Onboarding
-      </span>
-    </div>
-
-    <!-- Submission Confirmation Screen -->
-    <div v-if="submittedResult" class="bg-brand-cream border border-brand-charcoal/15 rounded-3xl p-6 text-center space-y-4 shadow-md">
-      <div
-        class="w-16 h-16 rounded-2xl mx-auto flex items-center justify-center"
-        :class="submittedResult.status === 'review_required' ? 'bg-amber-500/15 text-amber-700' : 'bg-emerald-500/15 text-emerald-700'"
-      >
-        <Icon
-          :name="submittedResult.status === 'review_required' ? 'ph:shield-warning-fill' : 'ph:check-circle-fill'"
-          class="w-9 h-9"
-        />
-      </div>
-
-      <div class="space-y-1">
-        <h1 class="font-heading font-black text-2xl text-brand-charcoal uppercase">Assessment Received!</h1>
-        <p class="text-xs text-brand-muted leading-relaxed">
-          Thank you, <span class="font-bold text-brand-charcoal">{{ form.personal.full_name }}</span>. Your Initial Assessment (Form 01) and PAR-Q+ Health Screening (Form 02) have been saved securely.
-        </p>
-      </div>
-
-      <div
-        class="p-4 rounded-2xl text-left text-xs space-y-1.5 border"
-        :class="submittedResult.status === 'review_required'
-          ? 'bg-amber-50 border-amber-300 text-amber-900'
-          : 'bg-brand-dark border-brand-charcoal/10 text-brand-charcoal'"
-      >
-        <p class="font-bold flex items-center gap-1.5">
-          <Icon :name="submittedResult.status === 'review_required' ? 'ph:warning-bold' : 'ph:clock-bold'" class="w-4 h-4 shrink-0" />
-          {{ submittedResult.status === 'review_required' ? 'Coach Health Review Required' : 'Pending Coach Clearance' }}
-        </p>
-        <p class="text-[11px] opacity-85 leading-relaxed">
-          {{ submittedResult.status === 'review_required'
-            ? 'You answered "Yes" to one or more health screening items. Coach Yondy will personally review your details and discuss any needed medical clearance during your 30–45 min consultation before assigning your program.'
-            : 'Coach Yondy will review your profile, schedule your 30–45 min onboarding consultation, and unlock your personalised Calories, Macros & Workout Split.' }}
-        </p>
-      </div>
-
-      <div class="grid grid-cols-2 gap-2.5 pt-2">
-        <NuxtLink
-          to="/client"
-          class="bg-brand-earth text-white font-heading font-black text-xs uppercase tracking-wider py-3 rounded-xl hover:bg-brand-accent transition-colors"
-        >
-          Go to Dashboard
-        </NuxtLink>
-        <NuxtLink
-          to="/book"
-          class="bg-brand-dark border border-brand-charcoal/15 text-brand-charcoal font-bold text-xs py-3 rounded-xl hover:bg-brand-charcoal/5 transition-colors"
-        >
-          Book Consultation
-        </NuxtLink>
-      </div>
-    </div>
-
-    <!-- Multi-Step Wizard -->
-    <template v-else>
-      <!-- Progress Card -->
-      <div class="bg-brand-cream border border-brand-charcoal/10 rounded-3xl p-4 shadow-sm space-y-3">
+  <div class="min-h-screen bg-brand-dark text-brand-charcoal flex flex-col">
+    <!-- TOP STICKY LUXURY HEADER (Steps 1..7) -->
+    <header
+      v-if="currentStep > 0 && !submittedResult"
+      class="sticky top-0 z-40 bg-brand-dark/90 backdrop-blur-xl border-b border-brand-charcoal/10 px-4 pt-3 pb-3"
+    >
+      <div class="max-w-md mx-auto space-y-2.5">
         <div class="flex items-center justify-between">
-          <div>
-            <p class="text-[10px] font-bold uppercase tracking-widest text-brand-accent">
-              {{ stepMeta[currentStep - 1].subtitle }}
-            </p>
-            <h1 class="font-heading font-black text-xl text-brand-charcoal uppercase leading-tight">
-              {{ stepMeta[currentStep - 1].title }}
-            </h1>
-          </div>
-          <span class="font-mono font-bold text-xs bg-brand-dark px-2.5 py-1 rounded-lg border border-brand-charcoal/10 text-brand-charcoal">
-            {{ currentStep }} / {{ totalSteps }}
+          <button
+            type="button"
+            @click="prevStep"
+            class="w-9 h-9 rounded-full bg-brand-cream border border-brand-charcoal/10 flex items-center justify-center text-brand-charcoal hover:border-brand-accent active:scale-90 transition-all shadow-sm"
+            aria-label="Go back"
+          >
+            <Icon name="ph:caret-left-bold" class="w-4 h-4" />
+          </button>
+
+          <span class="text-[11px] font-bold uppercase tracking-widest text-brand-accent">
+            {{ stepMeta[currentStep - 1].tag }}
+          </span>
+
+          <NuxtLink
+            v-if="store.activeClient.value?.health_status && store.activeClient.value.health_status !== 'not_submitted'"
+            to="/client"
+            class="w-9 h-9 rounded-full bg-brand-cream border border-brand-charcoal/10 flex items-center justify-center text-brand-charcoal/70 hover:text-brand-charcoal"
+            title="Exit"
+          >
+            <Icon name="ph:x-bold" class="w-4 h-4" />
+          </NuxtLink>
+          <span v-else class="w-9 text-right font-mono text-[11px] font-bold text-brand-muted">
+            {{ Math.round((currentStep / totalSteps) * 100) }}%
           </span>
         </div>
 
-        <!-- Step Bar -->
-        <div class="w-full h-2 bg-brand-charcoal/10 rounded-full overflow-hidden">
+        <!-- 7-Segment Luxury Progress Bars -->
+        <div class="grid grid-cols-7 gap-1.5">
           <div
-            class="h-full bg-brand-accent rounded-full transition-all duration-300"
-            :style="{ width: `${(currentStep / totalSteps) * 100}%` }"
-          ></div>
-        </div>
-
-        <p class="text-[10px] text-brand-muted flex items-center gap-1">
-          <Icon name="ph:floppy-disk-bold" class="w-3.5 h-3.5 text-brand-accent" />
-          Progress auto-saves on this device. Est. 10–15 mins.
-        </p>
-      </div>
-
-      <!-- Validation Alert -->
-      <div
-        v-if="validationError"
-        class="p-3.5 bg-red-50 border border-red-300 text-red-800 rounded-2xl text-xs font-medium flex items-start gap-2"
-      >
-        <Icon name="ph:warning-circle-fill" class="w-4 h-4 shrink-0 mt-0.5" />
-        <span>{{ validationError }}</span>
-      </div>
-
-      <!-- STEP 1: PERSONAL & BODY DATA -->
-      <div v-if="currentStep === 1" class="bg-brand-cream border border-brand-charcoal/10 rounded-3xl p-5 space-y-4 shadow-sm">
-        <div class="space-y-3">
-          <div>
-            <label class="field-label">Full Name *</label>
-            <input v-model="form.personal.full_name" type="text" placeholder="e.g. Alex Tan" class="field-input" />
-          </div>
-
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <label class="field-label">Gender *</label>
-              <select v-model="form.personal.gender" class="field-input">
-                <option value="">Select</option>
-                <option>Male</option>
-                <option>Female</option>
-                <option>Prefer not to say</option>
-              </select>
-            </div>
-            <div>
-              <label class="field-label">Age</label>
-              <input v-model.number="form.personal.age" type="number" min="15" max="90" placeholder="e.g. 30" class="field-input" />
-            </div>
-          </div>
-
-          <div>
-            <label class="field-label">Date of Birth</label>
-            <input v-model="form.personal.dob" type="date" class="field-input" />
-          </div>
-
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <label class="field-label">Height (cm) *</label>
-              <input v-model.number="form.personal.height_cm" type="number" step="0.1" placeholder="e.g. 172" class="field-input" />
-            </div>
-            <div>
-              <label class="field-label">Current Weight (kg) *</label>
-              <input v-model.number="form.personal.weight_kg" type="number" step="0.1" placeholder="e.g. 78.5" class="field-input" />
-            </div>
-          </div>
-
-          <div>
-            <label class="field-label">Email Address *</label>
-            <input v-model="form.personal.email" type="email" placeholder="you@email.com" class="field-input" />
-          </div>
-
-          <div>
-            <label class="field-label">WhatsApp / Contact Number *</label>
-            <input v-model="form.personal.phone" type="tel" placeholder="+60 12-345 6789" class="field-input" />
-          </div>
-
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <label class="field-label">Occupation</label>
-              <input v-model="form.personal.occupation" type="text" placeholder="e.g. Engineer" class="field-input" />
-            </div>
-            <div>
-              <label class="field-label">Nationality</label>
-              <input v-model="form.personal.nationality" type="text" class="field-input" />
-            </div>
-          </div>
-
-          <div>
-            <label class="field-label">Working Schedule</label>
-            <select v-model="form.personal.working_schedule" class="field-input">
-              <option value="">Select schedule</option>
-              <option v-for="ws in workingSchedules" :key="ws" :value="ws">{{ ws }}</option>
-            </select>
-          </div>
-
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <label class="field-label">Preferred Language</label>
-              <select v-model="form.personal.preferred_language" class="field-input">
-                <option>English</option>
-                <option>Mandarin (中文)</option>
-                <option>Bahasa Melayu</option>
-              </select>
-            </div>
-            <div>
-              <label class="field-label">How did you find us?</label>
-              <select v-model="form.personal.referral_source" class="field-input">
-                <option value="">Select</option>
-                <option>Instagram / TikTok</option>
-                <option>Facebook</option>
-                <option>Friend Referral</option>
-                <option>Google Search</option>
-                <option>Other</option>
-              </select>
-            </div>
-          </div>
-        </div>
-
-        <!-- Optional Body Measurements & InBody -->
-        <div class="pt-4 border-t border-brand-charcoal/10 space-y-3">
-          <div>
-            <h3 class="font-heading font-bold text-sm uppercase text-brand-charcoal">Body Measurements & InBody</h3>
-            <p class="text-[11px] text-brand-muted">No InBody report? No problem — you can still start your plan.</p>
-          </div>
-
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <label class="field-label">Waist (cm)</label>
-              <input v-model.number="form.personal.waist_cm" type="number" step="0.1" placeholder="Optional" class="field-input" />
-            </div>
-            <div>
-              <label class="field-label">Hip (cm)</label>
-              <input v-model.number="form.personal.hip_cm" type="number" step="0.1" placeholder="Optional" class="field-input" />
-            </div>
-          </div>
-
-          <div>
-            <label class="field-label">Do you have an InBody report?</label>
-            <div class="grid grid-cols-2 gap-2">
-              <button
-                v-for="opt in (['Yes', 'No'] as const)"
-                :key="opt"
-                type="button"
-                @click="form.personal.has_inbody = opt"
-                :class="form.personal.has_inbody === opt ? 'pill-active' : 'pill-idle'"
-              >
-                {{ opt }}
-              </button>
-            </div>
-          </div>
-
-          <div v-if="form.personal.has_inbody === 'Yes'" class="grid grid-cols-3 gap-2">
-            <div>
-              <label class="field-label">Body Fat %</label>
-              <input v-model.number="form.personal.body_fat_pct" type="number" step="0.1" placeholder="%" class="field-input" />
-            </div>
-            <div>
-              <label class="field-label">Muscle (kg)</label>
-              <input v-model.number="form.personal.skeletal_muscle_kg" type="number" step="0.1" placeholder="kg" class="field-input" />
-            </div>
-            <div>
-              <label class="field-label">Visceral Fat</label>
-              <input v-model.number="form.personal.visceral_fat_level" type="number" placeholder="Lvl" class="field-input" />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- STEP 2: DAILY LIFESTYLE -->
-      <div v-if="currentStep === 2" class="bg-brand-cream border border-brand-charcoal/10 rounded-3xl p-5 space-y-4 shadow-sm">
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="field-label">Usual Wake Time</label>
-            <input v-model="form.lifestyle.wake_time" type="time" class="field-input" />
-          </div>
-          <div>
-            <label class="field-label">Usual Bed Time</label>
-            <input v-model="form.lifestyle.bed_time" type="time" class="field-input" />
-          </div>
-        </div>
-
-        <div>
-          <label class="field-label">Daily Activity Level *</label>
-          <div class="space-y-2">
-            <button
-              v-for="act in activityLevels"
-              :key="act.label"
-              type="button"
-              @click="form.lifestyle.activity_level = act.label"
-              class="w-full text-left p-3 rounded-2xl border transition-all"
-              :class="form.lifestyle.activity_level === act.label
-                ? 'bg-brand-accent/10 border-brand-accent text-brand-charcoal'
-                : 'bg-brand-dark border-brand-charcoal/10 text-brand-charcoal/80'"
-            >
-              <p class="font-bold text-xs">{{ act.label }}</p>
-              <p class="text-[11px] text-brand-muted">{{ act.desc }}</p>
-            </button>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="field-label">Sitting Hours / Day</label>
-            <select v-model="form.lifestyle.sitting_hours" class="field-input">
-              <option>Less than 4 hours</option>
-              <option>4–6 hours</option>
-              <option>6–8 hours</option>
-              <option>8–10 hours</option>
-              <option>10+ hours</option>
-            </select>
-          </div>
-          <div>
-            <label class="field-label">Approx. Daily Steps</label>
-            <select v-model="form.lifestyle.daily_steps" class="field-input">
-              <option>Under 3,000 steps</option>
-              <option>3,000 – 5,000 steps</option>
-              <option>5,000 – 8,000 steps</option>
-              <option>8,000 – 10,000 steps</option>
-              <option>10,000+ steps</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="field-label">Walk Regularly?</label>
-            <div class="grid grid-cols-2 gap-1.5">
-              <button v-for="o in (['Yes', 'No'] as const)" :key="o" type="button" @click="form.lifestyle.walks_regularly = o" :class="form.lifestyle.walks_regularly === o ? 'pill-active' : 'pill-idle'">{{ o }}</button>
-            </div>
-          </div>
-          <div>
-            <label class="field-label">Use Fitness Tracker?</label>
-            <div class="grid grid-cols-2 gap-1.5">
-              <button v-for="o in (['Yes', 'No'] as const)" :key="o" type="button" @click="form.lifestyle.uses_tracker = o" :class="form.lifestyle.uses_tracker === o ? 'pill-active' : 'pill-idle'">{{ o }}</button>
-            </div>
-          </div>
-        </div>
-
-        <div>
-          <div class="flex justify-between items-center mb-1">
-            <label class="field-label mb-0">Daily Stress Level (1–10)</label>
-            <span class="font-mono font-bold text-xs text-brand-accent">{{ form.lifestyle.stress_level }} / 10</span>
-          </div>
-          <input v-model.number="form.lifestyle.stress_level" type="range" min="1" max="10" class="w-full accent-brand-accent" />
-        </div>
-
-        <div>
-          <div class="flex justify-between items-center mb-1">
-            <label class="field-label mb-0">Current Energy Level (1–10)</label>
-            <span class="font-mono font-bold text-xs text-brand-accent">{{ form.lifestyle.energy_level }} / 10</span>
-          </div>
-          <input v-model.number="form.lifestyle.energy_level" type="range" min="1" max="10" class="w-full accent-brand-accent" />
-        </div>
-
-        <div>
-          <label class="field-label">Travel Frequency (Work / Holidays)</label>
-          <select v-model="form.lifestyle.travel_frequency" class="field-input">
-            <option>Rarely</option>
-            <option>Once every few months</option>
-            <option>Monthly</option>
-            <option>Weekly / Frequently</option>
-          </select>
-        </div>
-
-        <div>
-          <label class="field-label">Biggest Lifestyle Challenges (Select all that apply)</label>
-          <div class="flex flex-wrap gap-2">
-            <button
-              v-for="item in lifestyleChallenges"
-              :key="item"
-              type="button"
-              @click="toggleArrayItem(form.lifestyle.challenges, item)"
-              :class="form.lifestyle.challenges.includes(item) ? 'chip-active' : 'chip-idle'"
-            >
-              {{ item }}
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <!-- STEP 3: NUTRITION & EATING HABITS -->
-      <div v-if="currentStep === 3" class="bg-brand-cream border border-brand-charcoal/10 rounded-3xl p-5 space-y-4 shadow-sm">
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="field-label">Meals / Day</label>
-            <select v-model="form.nutrition.meals_per_day" class="field-input">
-              <option>1–2 meals</option>
-              <option>3 meals</option>
-              <option>4+ meals</option>
-              <option>Irregular</option>
-            </select>
-          </div>
-          <div>
-            <label class="field-label">First Meal Time</label>
-            <input v-model="form.nutrition.first_meal_time" type="time" class="field-input" />
-          </div>
-        </div>
-
-        <div>
-          <label class="field-label">Do you usually eat breakfast?</label>
-          <div class="grid grid-cols-3 gap-2">
-            <button v-for="o in (['Yes', 'No', 'Sometimes'] as const)" :key="o" type="button" @click="form.nutrition.eats_breakfast = o" :class="form.nutrition.eats_breakfast === o ? 'pill-active' : 'pill-idle'">{{ o }}</button>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="field-label">Eat Outside Frequency</label>
-            <select v-model="form.nutrition.eat_out_frequency" class="field-input">
-              <option>Rarely</option>
-              <option>1–2 times / week</option>
-              <option>3–5 times / week</option>
-              <option>Almost daily</option>
-            </select>
-          </div>
-          <div>
-            <label class="field-label">Water Intake / Day</label>
-            <select v-model="form.nutrition.water_intake" class="field-input">
-              <option>Under 1.0 L</option>
-              <option>1.0 – 1.5 L</option>
-              <option>1.5 – 2.0 L</option>
-              <option>2.0 – 3.0 L</option>
-              <option>3.0 L+</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="field-label">Fast Food</label>
-            <select v-model="form.nutrition.fast_food_frequency" class="field-input">
-              <option>Rarely / Never</option>
-              <option>1–2 times / week</option>
-              <option>3+ times / week</option>
-            </select>
-          </div>
-          <div>
-            <label class="field-label">Sugary Drinks</label>
-            <select v-model="form.nutrition.sugary_drinks_frequency" class="field-input">
-              <option>Rarely / Never</option>
-              <option>1–2 times / week</option>
-              <option>3–5 times / week</option>
-              <option>Daily</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="field-label">Track Calories?</label>
-            <div class="grid grid-cols-2 gap-1.5">
-              <button v-for="o in (['Yes', 'No'] as const)" :key="o" type="button" @click="form.nutrition.tracks_calories = o" :class="form.nutrition.tracks_calories === o ? 'pill-active' : 'pill-idle'">{{ o }}</button>
-            </div>
-          </div>
-          <div>
-            <label class="field-label">Track Protein?</label>
-            <div class="grid grid-cols-2 gap-1.5">
-              <button v-for="o in (['Yes', 'No'] as const)" :key="o" type="button" @click="form.nutrition.tracks_protein = o" :class="form.nutrition.tracks_protein === o ? 'pill-active' : 'pill-idle'">{{ o }}</button>
-            </div>
-          </div>
-        </div>
-
-        <div>
-          <label class="field-label">Dietary Pattern</label>
-          <div class="flex flex-wrap gap-2">
-            <button v-for="d in dietaryPatterns" :key="d" type="button" @click="toggleArrayItem(form.nutrition.dietary_patterns, d)" :class="form.nutrition.dietary_patterns.includes(d) ? 'chip-active' : 'chip-idle'">{{ d }}</button>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-1 gap-3">
-          <div>
-            <label class="field-label">Food Allergies / Intolerances</label>
-            <input v-model="form.nutrition.food_allergies" type="text" placeholder="e.g. Seafood, lactose, nuts (or None)" class="field-input" />
-          </div>
-          <div>
-            <label class="field-label">Current Supplements</label>
-            <input v-model="form.nutrition.supplements" type="text" placeholder="e.g. Whey protein, creatine, multivitamin" class="field-input" />
-          </div>
-        </div>
-
-        <div>
-          <label class="field-label">Biggest Nutrition Challenges</label>
-          <div class="flex flex-wrap gap-2">
-            <button v-for="c in nutritionChallenges" :key="c" type="button" @click="toggleArrayItem(form.nutrition.challenges, c)" :class="form.nutrition.challenges.includes(c) ? 'chip-active' : 'chip-idle'">{{ c }}</button>
-          </div>
-        </div>
-
-        <!-- Daily Food Record -->
-        <div class="pt-4 border-t border-brand-charcoal/10 space-y-2.5">
-          <div>
-            <h3 class="font-heading font-bold text-sm uppercase text-brand-charcoal">Typical Daily Food Record</h3>
-            <p class="text-[11px] text-brand-muted">Helps Coach Yondy tailor realistic meals — no extreme crash dieting.</p>
-          </div>
-          <input v-model="form.nutrition.food_record_breakfast" type="text" placeholder="Breakfast — What do you usually eat?" class="field-input" />
-          <input v-model="form.nutrition.food_record_lunch" type="text" placeholder="Lunch — What do you usually eat?" class="field-input" />
-          <input v-model="form.nutrition.food_record_dinner" type="text" placeholder="Dinner — What do you usually eat?" class="field-input" />
-          <input v-model="form.nutrition.food_record_snacks" type="text" placeholder="Snacks — What do you usually snack on?" class="field-input" />
-          <input v-model="form.nutrition.food_record_drinks" type="text" placeholder="Drinks — Coffee, teh tarik, boba, water, etc." class="field-input" />
-          <p class="text-[10px] text-brand-accent bg-brand-accent/10 p-2.5 rounded-xl">
-            Tip: After submitting, log 2–3 days of meals (including 1 weekend day) using the <strong>AI Meals</strong> tab so your coach can see real portions.
-          </p>
-        </div>
-      </div>
-
-      <!-- STEP 4: EXERCISE & FITNESS -->
-      <div v-if="currentStep === 4" class="bg-brand-cream border border-brand-charcoal/10 rounded-3xl p-5 space-y-4 shadow-sm">
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="field-label">Exercised Regularly Before?</label>
-            <div class="grid grid-cols-2 gap-1.5">
-              <button v-for="o in (['Yes', 'No'] as const)" :key="o" type="button" @click="form.fitness.exercised_before = o" :class="form.fitness.exercised_before === o ? 'pill-active' : 'pill-idle'">{{ o }}</button>
-            </div>
-          </div>
-          <div>
-            <label class="field-label">Gym Access?</label>
-            <div class="grid grid-cols-2 gap-1.5">
-              <button v-for="o in (['Yes', 'No'] as const)" :key="o" type="button" @click="form.fitness.has_gym_access = o" :class="form.fitness.has_gym_access === o ? 'pill-active' : 'pill-idle'">{{ o }}</button>
-            </div>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="field-label">Current Strength?</label>
-            <div class="grid grid-cols-2 gap-1.5">
-              <button v-for="o in (['Yes', 'No'] as const)" :key="o" type="button" @click="form.fitness.does_strength = o" :class="form.fitness.does_strength === o ? 'pill-active' : 'pill-idle'">{{ o }}</button>
-            </div>
-          </div>
-          <div>
-            <label class="field-label">Current Cardio?</label>
-            <div class="grid grid-cols-2 gap-1.5">
-              <button v-for="o in (['Yes', 'No'] as const)" :key="o" type="button" @click="form.fitness.does_cardio = o" :class="form.fitness.does_cardio === o ? 'pill-active' : 'pill-idle'">{{ o }}</button>
-            </div>
-          </div>
-        </div>
-
-        <div>
-          <label class="field-label">Available Equipment</label>
-          <div class="flex flex-wrap gap-2">
-            <button v-for="eq in equipmentOptions" :key="eq" type="button" @click="toggleArrayItem(form.fitness.available_equipment, eq)" :class="form.fitness.available_equipment.includes(eq) ? 'chip-active' : 'chip-idle'">{{ eq }}</button>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="field-label">Realistic Training Days / Wk</label>
-            <select v-model="form.fitness.realistic_days_per_week" class="field-input">
-              <option>2 Days</option>
-              <option>3 Days</option>
-              <option>4 Days</option>
-              <option>5 Days</option>
-              <option>6 Days</option>
-            </select>
-          </div>
-          <div>
-            <label class="field-label">Time / Workout</label>
-            <select v-model="form.fitness.realistic_time_per_workout" class="field-input">
-              <option>20–30 mins</option>
-              <option>30–45 mins</option>
-              <option>45–60 mins</option>
-              <option>60+ mins</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="p-3 bg-brand-dark border border-brand-charcoal/10 rounded-2xl flex items-center justify-between text-xs">
-          <span class="text-brand-muted">Preliminary Split Reference:</span>
-          <span class="font-bold text-brand-accent">{{ splitRecommendation }}</span>
-        </div>
-
-        <div>
-          <label class="field-label">Exercises You Enjoy</label>
-          <div class="flex flex-wrap gap-2">
-            <button v-for="ex in exerciseTypes" :key="ex" type="button" @click="toggleArrayItem(form.fitness.enjoyed_exercises, ex)" :class="form.fitness.enjoyed_exercises.includes(ex) ? 'chip-active' : 'chip-idle'">{{ ex }}</button>
-          </div>
-        </div>
-
-        <div>
-          <label class="field-label">Exercises You Dislike</label>
-          <input v-model="form.fitness.disliked_exercises" type="text" placeholder="e.g. Burpees, long treadmill running" class="field-input" />
-        </div>
-
-        <div>
-          <label class="field-label">What usually stops you from staying consistent?</label>
-          <div class="flex flex-wrap gap-2">
-            <button v-for="b in consistencyBarriers" :key="b" type="button" @click="toggleArrayItem(form.fitness.consistency_barriers, b)" :class="form.fitness.consistency_barriers.includes(b) ? 'chip-active' : 'chip-idle'">{{ b }}</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- STEP 5: SLEEP & RECOVERY -->
-      <div v-if="currentStep === 5" class="bg-brand-cream border border-brand-charcoal/10 rounded-3xl p-5 space-y-4 shadow-sm">
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="field-label">Avg Sleep / Night</label>
-            <select v-model="form.sleep_recovery.sleep_hours" class="field-input">
-              <option>Under 5 hours</option>
-              <option>5–6 hours</option>
-              <option>6–7 hours</option>
-              <option>7–8 hours</option>
-              <option>8+ hours</option>
-            </select>
-          </div>
-          <div>
-            <label class="field-label">Recovery After Workouts</label>
-            <select v-model="form.sleep_recovery.recovery_time" class="field-input">
-              <option>Same day</option>
-              <option>1–2 days</option>
-              <option>3+ days</option>
-            </select>
-          </div>
-        </div>
-
-        <div>
-          <div class="flex justify-between items-center mb-1">
-            <label class="field-label mb-0">Sleep Quality (1–10)</label>
-            <span class="font-mono font-bold text-xs text-brand-accent">{{ form.sleep_recovery.sleep_quality }} / 10</span>
-          </div>
-          <input v-model.number="form.sleep_recovery.sleep_quality" type="range" min="1" max="10" class="w-full accent-brand-accent" />
-        </div>
-
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="field-label">Wake Up Frequently?</label>
-            <div class="grid grid-cols-2 gap-1.5">
-              <button v-for="o in (['Yes', 'No'] as const)" :key="o" type="button" @click="form.sleep_recovery.wakes_at_night = o" :class="form.sleep_recovery.wakes_at_night === o ? 'pill-active' : 'pill-idle'">{{ o }}</button>
-            </div>
-          </div>
-          <div>
-            <label class="field-label">Frequent Soreness?</label>
-            <div class="grid grid-cols-2 gap-1.5">
-              <button v-for="o in (['Yes', 'No'] as const)" :key="o" type="button" @click="form.sleep_recovery.frequent_soreness = o" :class="form.sleep_recovery.frequent_soreness === o ? 'pill-active' : 'pill-idle'">{{ o }}</button>
-            </div>
-          </div>
-        </div>
-
-        <div>
-          <label class="field-label">Feel Refreshed on Waking?</label>
-          <div class="grid grid-cols-3 gap-2">
-            <button v-for="o in (['Yes', 'No', 'Sometimes'] as const)" :key="o" type="button" @click="form.sleep_recovery.feels_refreshed = o" :class="form.sleep_recovery.feels_refreshed === o ? 'pill-active' : 'pill-idle'">{{ o }}</button>
-          </div>
-        </div>
-
-        <div>
-          <label class="field-label">What affects your recovery most?</label>
-          <div class="flex flex-wrap gap-2">
-            <button v-for="r in recoveryChallenges" :key="r" type="button" @click="toggleArrayItem(form.sleep_recovery.recovery_challenges, r)" :class="form.sleep_recovery.recovery_challenges.includes(r) ? 'chip-active' : 'chip-idle'">{{ r }}</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- STEP 6: HEALTH HISTORY, GOALS & COMMITMENT -->
-      <div v-if="currentStep === 6" class="space-y-4">
-        <div class="bg-brand-cream border border-brand-charcoal/10 rounded-3xl p-5 space-y-3 shadow-sm">
-          <div>
-            <h3 class="font-heading font-bold text-sm uppercase text-brand-charcoal">A. Health Information</h3>
-            <p class="text-[11px] text-brand-muted">Answer honestly so Coach Yondy can keep your program safe.</p>
-          </div>
-
-          <div
-            v-for="hq in healthQuestions"
-            :key="hq.key"
-            class="flex items-center justify-between gap-3 py-2 border-b border-brand-charcoal/5 last:border-0"
+            v-for="n in totalSteps"
+            :key="n"
+            class="h-1.5 rounded-full overflow-hidden bg-brand-charcoal/10"
           >
-            <span class="text-xs text-brand-charcoal leading-snug">{{ hq.label }}</span>
-            <div class="flex items-center gap-1 shrink-0">
-              <button
-                v-for="opt in (hq.allowNA ? ['Yes', 'No', 'Not applicable'] : ['Yes', 'No'])"
-                :key="opt"
-                type="button"
-                @click="(form.health_and_goals as any)[hq.key] = opt"
-                class="px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all"
-                :class="(form.health_and_goals as any)[hq.key] === opt
-                  ? (opt === 'Yes' ? 'bg-amber-600 text-white border-amber-600' : 'bg-brand-earth text-white border-brand-earth')
-                  : 'bg-brand-dark text-brand-charcoal/70 border-brand-charcoal/15'"
-              >
-                {{ opt === 'Not applicable' ? 'N/A' : opt }}
-              </button>
-            </div>
-          </div>
-
-          <div v-if="hasHealthFlags" class="p-3 bg-amber-50 border border-amber-300 rounded-2xl text-[11px] text-amber-900">
-            <strong>Coach Review Triggered:</strong> Since you answered "Yes" above, you'll be asked to share brief details on the next step for Coach Yondy to review.
-          </div>
-
-          <div>
-            <label class="field-label">Anything else about your health or injuries?</label>
-            <textarea v-model="form.health_and_goals.health_notes" rows="2" placeholder="Optional notes..." class="field-input"></textarea>
-          </div>
-        </div>
-
-        <div class="bg-brand-cream border border-brand-charcoal/10 rounded-3xl p-5 space-y-4 shadow-sm">
-          <h3 class="font-heading font-bold text-sm uppercase text-brand-charcoal">B. Fitness Goals & Commitment</h3>
-
-          <div>
-            <label class="field-label">Primary Fitness Goal *</label>
-            <div class="flex flex-wrap gap-2">
-              <button v-for="g in primaryGoals" :key="g" type="button" @click="form.health_and_goals.primary_goal = g" :class="form.health_and_goals.primary_goal === g ? 'chip-active' : 'chip-idle'">{{ g }}</button>
-            </div>
-          </div>
-
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <label class="field-label">Target Weight (kg)</label>
-              <input v-model.number="form.health_and_goals.target_weight_kg" type="number" step="0.1" placeholder="e.g. 68" class="field-input" />
-            </div>
-            <div>
-              <label class="field-label">Desired Body Fat %</label>
-              <input v-model.number="form.health_and_goals.desired_body_fat_pct" type="number" step="0.1" placeholder="Optional" class="field-input" />
-            </div>
-          </div>
-
-          <div>
-            <label class="field-label">Why do you want to achieve this goal?</label>
-            <textarea v-model="form.health_and_goals.goal_why" rows="2" placeholder="e.g. More energy for family, feel confident, improve health markers" class="field-input"></textarea>
-          </div>
-
-          <div>
-            <label class="field-label">Preferred Coaching Duration *</label>
-            <div class="grid grid-cols-3 gap-2">
-              <button
-                v-for="dur in (['3 Months', '6 Months', '12 Months'] as const)"
-                :key="dur"
-                type="button"
-                @click="form.health_and_goals.preferred_duration = dur"
-                class="p-2.5 rounded-2xl border text-center transition-all"
-                :class="form.health_and_goals.preferred_duration === dur
-                  ? 'bg-brand-earth text-white border-brand-earth'
-                  : 'bg-brand-dark text-brand-charcoal border-brand-charcoal/15'"
-              >
-                <p class="font-heading font-black text-sm">{{ dur }}</p>
-              </button>
-            </div>
-          </div>
-
-          <div>
-            <div class="flex justify-between items-center mb-1">
-              <label class="field-label mb-0">Commitment Level (1–10)</label>
-              <span class="font-mono font-bold text-xs text-brand-accent">{{ form.health_and_goals.commitment_level }} / 10</span>
-            </div>
-            <input v-model.number="form.health_and_goals.commitment_level" type="range" min="1" max="10" class="w-full accent-brand-accent" />
-          </div>
-
-          <div>
-            <label class="field-label">Support Expected from Coach</label>
-            <div class="flex flex-wrap gap-2">
-              <button v-for="s in supportOptions" :key="s" type="button" @click="toggleArrayItem(form.health_and_goals.expected_support, s)" :class="form.health_and_goals.expected_support.includes(s) ? 'chip-active' : 'chip-idle'">{{ s }}</button>
-            </div>
+            <div
+              class="h-full rounded-full transition-all duration-500 ease-out"
+              :class="n <= currentStep ? 'bg-brand-earth w-full' : 'w-0'"
+            ></div>
           </div>
         </div>
       </div>
+    </header>
 
-      <!-- STEP 7: FORM 02 — PAR-Q+ HEALTH SCREENING & PDPA CONSENT -->
-      <div v-if="currentStep === 7" class="space-y-4">
-        <div class="bg-brand-cream border border-brand-charcoal/10 rounded-3xl p-5 space-y-3 shadow-sm">
-          <div class="flex items-start justify-between gap-2">
-            <div>
-              <h3 class="font-heading font-bold text-sm uppercase text-brand-charcoal">Official PAR-Q+ Screening</h3>
-              <p class="text-[11px] text-brand-muted">Standard pre-participation health screening. Answer Yes or No to all 7 questions.</p>
+    <!-- MAIN CONTENT SHELL -->
+    <main class="flex-1 w-full max-w-md mx-auto px-4 pt-5 pb-32 overflow-x-hidden">
+      <!-- COMPLETION SCREEN -->
+      <Transition name="fade-scale" appear>
+        <div v-if="submittedResult" class="py-6 space-y-5">
+          <div class="bg-brand-earth text-white rounded-[2rem] p-7 text-center space-y-4 shadow-xl relative overflow-hidden">
+            <div class="absolute -top-12 -right-12 w-40 h-40 rounded-full bg-brand-accent/30 blur-2xl"></div>
+            <div class="w-16 h-16 rounded-2xl bg-white/15 border border-white/20 mx-auto flex items-center justify-center">
+              <Icon
+                :name="submittedResult.status === 'review_required' ? 'ph:shield-warning-fill' : 'ph:sparkle-fill'"
+                class="w-8 h-8 text-brand-sand"
+              />
             </div>
-            <a href="https://eparmedx.com/" target="_blank" rel="noopener" class="text-[10px] font-bold text-brand-accent underline shrink-0">PAR-Q+ Info</a>
+            <div class="space-y-1">
+              <span class="text-[10px] font-bold uppercase tracking-widest text-brand-sand/85">Blueprint Received</span>
+              <h1 class="font-heading font-black text-3xl uppercase tracking-tight">
+                Welcome, {{ form.personal.full_name.split(' ')[0] || 'Athlete' }}
+              </h1>
+              <p class="text-xs text-white/80 leading-relaxed">
+                Your Initial Assessment & PAR-Q+ are locked in. Coach Yondy now has everything needed to craft your personalised plan.
+              </p>
+            </div>
+          </div>
+
+          <!-- Personalised Snapshot Grid -->
+          <div class="grid grid-cols-2 gap-3 text-xs">
+            <div class="bg-brand-cream border border-brand-charcoal/10 rounded-2xl p-4 shadow-sm">
+              <span class="text-[10px] uppercase font-bold text-brand-muted block">Primary Goal</span>
+              <span class="font-heading font-black text-base text-brand-charcoal">{{ form.health_and_goals.primary_goal }}</span>
+            </div>
+            <div class="bg-brand-cream border border-brand-charcoal/10 rounded-2xl p-4 shadow-sm">
+              <span class="text-[10px] uppercase font-bold text-brand-muted block">Coaching Plan</span>
+              <span class="font-heading font-black text-base text-brand-accent">{{ form.health_and_goals.preferred_duration }}</span>
+            </div>
+            <div class="bg-brand-cream border border-brand-charcoal/10 rounded-2xl p-4 shadow-sm">
+              <span class="text-[10px] uppercase font-bold text-brand-muted block">Suggested Split</span>
+              <span class="font-bold text-brand-charcoal">{{ splitRecommendation }}</span>
+            </div>
+            <div class="bg-brand-cream border border-brand-charcoal/10 rounded-2xl p-4 shadow-sm">
+              <span class="text-[10px] uppercase font-bold text-brand-muted block">Safety Status</span>
+              <span class="font-bold" :class="submittedResult.status === 'review_required' ? 'text-amber-700' : 'text-emerald-700'">
+                {{ submittedResult.status === 'review_required' ? 'Coach Review' : 'Pending Clearance' }}
+              </span>
+            </div>
           </div>
 
           <div
-            v-for="pq in parqQuestions"
-            :key="pq.key"
-            class="p-3 bg-brand-dark rounded-2xl border border-brand-charcoal/10 space-y-2"
+            class="p-4 rounded-2xl text-xs leading-relaxed border"
+            :class="submittedResult.status === 'review_required'
+              ? 'bg-amber-50 border-amber-300 text-amber-950'
+              : 'bg-brand-cream border-brand-charcoal/10 text-brand-charcoal'"
           >
-            <p class="text-xs text-brand-charcoal leading-snug">{{ pq.label }}</p>
-            <div class="grid grid-cols-2 gap-2">
-              <button
-                v-for="opt in (['No', 'Yes'] as const)"
-                :key="opt"
-                type="button"
-                @click="screening.parq_answers[pq.key] = opt"
-                class="py-1.5 rounded-xl text-xs font-bold border transition-all"
-                :class="screening.parq_answers[pq.key] === opt
-                  ? (opt === 'Yes' ? 'bg-amber-600 text-white border-amber-600' : 'bg-brand-earth text-white border-brand-earth')
-                  : 'bg-brand-cream text-brand-charcoal/70 border-brand-charcoal/15'"
-              >
-                {{ opt }}
-              </button>
+            {{ submittedResult.status === 'review_required'
+              ? 'You flagged a health or PAR-Q+ item. Coach Yondy will personally review your notes and cover any medical clearance needed during your onboarding consultation.'
+              : 'Next up: Coach Yondy will review your profile, schedule your 30–45 min consultation, and unlock your daily calories, macros & workouts.' }}
+          </div>
+
+          <NuxtLink
+            to="/client"
+            class="block w-full text-center bg-brand-earth hover:bg-brand-accent text-white font-heading font-black text-sm uppercase tracking-wider py-4 rounded-2xl shadow-lg transition-all active:scale-98"
+          >
+            Enter My Coaching Portal →
+          </NuxtLink>
+        </div>
+
+        <!-- STEP 0: LUXURY WELCOME SPLASH -->
+        <div v-else-if="currentStep === 0" class="min-h-[82vh] flex flex-col justify-between py-4 space-y-6">
+          <div class="space-y-6">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2.5">
+                <img src="/icons/icon-192.png" alt="EndurePT" class="w-10 h-10 rounded-2xl shadow-sm border border-brand-charcoal/10" />
+                <div>
+                  <span class="font-heading font-black text-base uppercase text-brand-charcoal block leading-none">EndurePT</span>
+                  <span class="text-[10px] font-bold uppercase tracking-widest text-brand-accent">Private Coaching</span>
+                </div>
+              </div>
+              <span class="text-[10px] font-bold bg-brand-cream border border-brand-charcoal/10 px-3 py-1 rounded-full text-brand-muted">
+                Est. 5–10 min
+              </span>
+            </div>
+
+            <!-- Hero Luxury Card -->
+            <div class="bg-brand-earth text-white rounded-[2rem] p-6 space-y-4 shadow-xl relative overflow-hidden">
+              <div class="absolute -bottom-16 -right-12 w-48 h-48 rounded-full bg-brand-accent/40 blur-2xl"></div>
+              <span class="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest bg-white/10 text-brand-sand px-3 py-1 rounded-full">
+                <Icon name="ph:sparkle-fill" class="w-3.5 h-3.5" />
+                Personalised Blueprint
+              </span>
+              <h1 class="font-heading font-black text-4xl uppercase leading-[1.02] tracking-tight">
+                Let's Build Your Body Transformation Plan
+              </h1>
+              <p class="text-xs text-white/80 leading-relaxed">
+                Answer a few quick questions about your body, food habits, training & health so Coach Yondy can tailor your exact calories, macros, and workout split.
+              </p>
+            </div>
+
+            <!-- 3 Pillars -->
+            <div class="space-y-2.5">
+              <div class="bg-brand-cream border border-brand-charcoal/10 rounded-2xl p-3.5 flex items-center gap-3.5 shadow-sm">
+                <div class="w-10 h-10 rounded-xl bg-brand-accent/10 text-brand-accent flex items-center justify-center shrink-0">
+                  <Icon name="ph:user-focus-fill" class="w-5 h-5" />
+                </div>
+                <div>
+                  <p class="font-bold text-xs text-brand-charcoal">Body Stats & Daily Lifestyle</p>
+                  <p class="text-[11px] text-brand-muted">Height, weight, schedule, steps & stress</p>
+                </div>
+              </div>
+
+              <div class="bg-brand-cream border border-brand-charcoal/10 rounded-2xl p-3.5 flex items-center gap-3.5 shadow-sm">
+                <div class="w-10 h-10 rounded-xl bg-brand-accent/10 text-brand-accent flex items-center justify-center shrink-0">
+                  <Icon name="ph:bowl-food-fill" class="w-5 h-5" />
+                </div>
+                <div>
+                  <p class="font-bold text-xs text-brand-charcoal">Nutrition & Training Preferences</p>
+                  <p class="text-[11px] text-brand-muted">Real foods you enjoy + realistic workout days</p>
+                </div>
+              </div>
+
+              <div class="bg-brand-cream border border-brand-charcoal/10 rounded-2xl p-3.5 flex items-center gap-3.5 shadow-sm">
+                <div class="w-10 h-10 rounded-xl bg-emerald-500/15 text-emerald-700 flex items-center justify-center shrink-0">
+                  <Icon name="ph:shield-check-fill" class="w-5 h-5" />
+                </div>
+                <div>
+                  <p class="font-bold text-xs text-brand-charcoal">PAR-Q+ Safety & Private PDPA</p>
+                  <p class="text-[11px] text-brand-muted">Your health data stays strictly between you & your coach</p>
+                </div>
+              </div>
             </div>
           </div>
 
-          <div v-if="hasHealthFlags || parqFlagged" class="p-3.5 bg-amber-50 border border-amber-300 rounded-2xl space-y-2">
-            <p class="text-xs font-bold text-amber-900 flex items-center gap-1.5">
-              <Icon name="ph:warning-bold" class="w-4 h-4 shrink-0" />
-              Additional Health Details Required *
-            </p>
-            <p class="text-[11px] text-amber-800">
-              Please describe the condition, injury, or medication so Coach Yondy can review and advise if medical clearance is needed.
-            </p>
-            <textarea
-              v-model="screening.health_details"
-              rows="3"
-              placeholder="Describe condition, timeline, doctor's advice, or current symptoms..."
-              class="w-full bg-white border border-amber-300 rounded-xl p-2.5 text-xs text-brand-charcoal focus:outline-none focus:border-amber-600"
-            ></textarea>
+          <button
+            type="button"
+            @click="startAssessment"
+            class="w-full bg-brand-earth hover:bg-brand-accent text-white font-heading font-black text-base uppercase tracking-wider py-4 rounded-2xl shadow-xl transition-all active:scale-95 flex items-center justify-center gap-2"
+          >
+            <span>Let's Begin</span>
+            <Icon name="ph:arrow-right-bold" class="w-5 h-5" />
+          </button>
+        </div>
+
+        <!-- STEPS 1..7 WITH DIRECTIONAL SLIDE TRANSITION -->
+        <div v-else class="space-y-4">
+          <div v-if="validationError" class="p-3.5 bg-red-50 border border-red-300 text-red-800 rounded-2xl text-xs font-medium flex items-start gap-2 animate-fade-in-up">
+            <Icon name="ph:warning-circle-fill" class="w-4 h-4 shrink-0 mt-0.5" />
+            <span>{{ validationError }}</span>
           </div>
+
+          <Transition :name="slideDirection" mode="out-in">
+            <div :key="currentStep" class="space-y-5">
+              <!-- Step Title Hero -->
+              <div class="space-y-1">
+                <h1 class="font-heading font-black text-3xl uppercase tracking-tight text-brand-charcoal leading-none">
+                  {{ stepMeta[currentStep - 1].title }}
+                </h1>
+                <p class="text-xs text-brand-muted leading-relaxed">
+                  {{ stepMeta[currentStep - 1].subtitle }}
+                </p>
+              </div>
+
+              <!-- STEP 1: PERSONAL & BODY -->
+              <div v-if="currentStep === 1" class="space-y-4">
+                <div class="lux-card space-y-3.5">
+                  <div>
+                    <label class="field-label">Full Name *</label>
+                    <input v-model="form.personal.full_name" type="text" placeholder="e.g. Alex Tan" class="field-input" />
+                  </div>
+
+                  <div>
+                    <label class="field-label">Gender *</label>
+                    <div class="grid grid-cols-3 gap-2">
+                      <button
+                        v-for="g in ['Male', 'Female', 'Other']"
+                        :key="g"
+                        type="button"
+                        @click="form.personal.gender = g"
+                        :class="form.personal.gender === g ? 'pill-active' : 'pill-idle'"
+                      >
+                        {{ g }}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="grid grid-cols-2 gap-3">
+                    <div>
+                      <label class="field-label">Height (cm) *</label>
+                      <input v-model.number="form.personal.height_cm" type="number" step="0.1" placeholder="172" class="field-input font-mono text-sm" />
+                    </div>
+                    <div>
+                      <label class="field-label">Current Weight (kg) *</label>
+                      <input v-model.number="form.personal.weight_kg" type="number" step="0.1" placeholder="78.5" class="field-input font-mono text-sm" />
+                    </div>
+                  </div>
+
+                  <div v-if="liveBmi" class="bg-brand-earth text-white rounded-2xl px-4 py-3 flex items-center justify-between text-xs">
+                    <span class="text-white/80">Baseline BMI Snapshot</span>
+                    <span class="font-mono font-bold text-brand-sand text-sm">{{ liveBmi }}</span>
+                  </div>
+
+                  <div class="grid grid-cols-2 gap-3">
+                    <div>
+                      <label class="field-label">Age</label>
+                      <input v-model.number="form.personal.age" type="number" min="15" max="90" placeholder="30" class="field-input font-mono" />
+                    </div>
+                    <div>
+                      <label class="field-label">Date of Birth</label>
+                      <input v-model="form.personal.dob" type="date" class="field-input" />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label class="field-label">Email Address *</label>
+                    <input v-model="form.personal.email" type="email" placeholder="you@email.com" class="field-input" />
+                  </div>
+
+                  <div>
+                    <label class="field-label">WhatsApp / Contact Number *</label>
+                    <input v-model="form.personal.phone" type="tel" placeholder="+60 12-345 6789" class="field-input" />
+                  </div>
+
+                  <div class="grid grid-cols-2 gap-3">
+                    <div>
+                      <label class="field-label">Occupation</label>
+                      <input v-model="form.personal.occupation" type="text" placeholder="e.g. Designer" class="field-input" />
+                    </div>
+                    <div>
+                      <label class="field-label">Language</label>
+                      <select v-model="form.personal.preferred_language" class="field-input">
+                        <option>English</option>
+                        <option>Mandarin (中文)</option>
+                        <option>Bahasa Melayu</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label class="field-label">Working Schedule</label>
+                    <select v-model="form.personal.working_schedule" class="field-input">
+                      <option value="">Select schedule</option>
+                      <option v-for="ws in workingSchedules" :key="ws" :value="ws">{{ ws }}</option>
+                    </select>
+                  </div>
+                </div>
+
+                <!-- Optional Measurements & InBody -->
+                <div class="lux-card space-y-3">
+                  <div>
+                    <h3 class="font-heading font-bold text-sm uppercase text-brand-charcoal">Optional Measurements</h3>
+                    <p class="text-[11px] text-brand-muted">No tape measure or InBody? Skip for now.</p>
+                  </div>
+                  <div class="grid grid-cols-2 gap-3">
+                    <div>
+                      <label class="field-label">Waist (cm)</label>
+                      <input v-model.number="form.personal.waist_cm" type="number" step="0.1" placeholder="Optional" class="field-input font-mono" />
+                    </div>
+                    <div>
+                      <label class="field-label">Hip (cm)</label>
+                      <input v-model.number="form.personal.hip_cm" type="number" step="0.1" placeholder="Optional" class="field-input font-mono" />
+                    </div>
+                  </div>
+                  <div>
+                    <label class="field-label">Have an InBody report?</label>
+                    <div class="grid grid-cols-2 gap-2">
+                      <button v-for="o in (['Yes', 'No'] as const)" :key="o" type="button" @click="form.personal.has_inbody = o" :class="form.personal.has_inbody === o ? 'pill-active' : 'pill-idle'">{{ o }}</button>
+                    </div>
+                  </div>
+                  <div v-if="form.personal.has_inbody === 'Yes'" class="grid grid-cols-3 gap-2">
+                    <div><label class="field-label">Body Fat %</label><input v-model.number="form.personal.body_fat_pct" type="number" step="0.1" class="field-input font-mono" /></div>
+                    <div><label class="field-label">Muscle kg</label><input v-model.number="form.personal.skeletal_muscle_kg" type="number" step="0.1" class="field-input font-mono" /></div>
+                    <div><label class="field-label">Visceral</label><input v-model.number="form.personal.visceral_fat_level" type="number" class="field-input font-mono" /></div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- STEP 2: DAILY LIFESTYLE -->
+              <div v-else-if="currentStep === 2" class="space-y-4">
+                <div class="space-y-2.5">
+                  <label class="field-label">Choose Your Daily Activity Level *</label>
+                  <button
+                    v-for="act in activityLevels"
+                    :key="act.label"
+                    type="button"
+                    @click="form.lifestyle.activity_level = act.label"
+                    class="w-full text-left p-4 rounded-2xl border-2 transition-all active:scale-98 flex items-center justify-between gap-3 shadow-sm"
+                    :class="form.lifestyle.activity_level === act.label
+                      ? 'bg-brand-earth text-white border-brand-earth'
+                      : 'bg-brand-cream text-brand-charcoal border-brand-charcoal/10'"
+                  >
+                    <div class="flex items-center gap-3">
+                      <div
+                        class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+                        :class="form.lifestyle.activity_level === act.label ? 'bg-white/15 text-brand-sand' : 'bg-brand-dark text-brand-accent'"
+                      >
+                        <Icon :name="act.icon" class="w-5 h-5" />
+                      </div>
+                      <div>
+                        <p class="font-bold text-sm">{{ act.label }}</p>
+                        <p class="text-[11px]" :class="form.lifestyle.activity_level === act.label ? 'text-white/75' : 'text-brand-muted'">{{ act.desc }}</p>
+                      </div>
+                    </div>
+                    <Icon
+                      v-if="form.lifestyle.activity_level === act.label"
+                      name="ph:check-circle-fill"
+                      class="w-5 h-5 text-brand-sand shrink-0"
+                    />
+                  </button>
+                </div>
+
+                <div class="lux-card space-y-4">
+                  <div class="grid grid-cols-2 gap-3">
+                    <div><label class="field-label">Wake Time</label><input v-model="form.lifestyle.wake_time" type="time" class="field-input" /></div>
+                    <div><label class="field-label">Bed Time</label><input v-model="form.lifestyle.bed_time" type="time" class="field-input" /></div>
+                  </div>
+
+                  <div class="grid grid-cols-2 gap-3">
+                    <div>
+                      <label class="field-label">Sitting / Day</label>
+                      <select v-model="form.lifestyle.sitting_hours" class="field-input">
+                        <option>Less than 4 hours</option>
+                        <option>4–6 hours</option>
+                        <option>6–8 hours</option>
+                        <option>8–10 hours</option>
+                        <option>10+ hours</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label class="field-label">Daily Steps</label>
+                      <select v-model="form.lifestyle.daily_steps" class="field-input">
+                        <option>Under 3,000 steps</option>
+                        <option>3,000 – 5,000 steps</option>
+                        <option>5,000 – 8,000 steps</option>
+                        <option>8,000 – 10,000 steps</option>
+                        <option>10,000+ steps</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <!-- Segmented 1-10 Athletic Gauge: Stress -->
+                  <div class="space-y-1.5">
+                    <div class="flex justify-between items-center">
+                      <label class="field-label mb-0">Daily Stress Level</label>
+                      <span class="font-mono font-bold text-xs text-brand-accent">{{ form.lifestyle.stress_level }} / 10</span>
+                    </div>
+                    <div class="grid grid-cols-10 gap-1">
+                      <button
+                        v-for="n in 10"
+                        :key="n"
+                        type="button"
+                        @click="form.lifestyle.stress_level = n"
+                        class="h-9 rounded-lg text-[11px] font-bold transition-all active:scale-90"
+                        :class="n <= form.lifestyle.stress_level ? 'bg-brand-earth text-white' : 'bg-brand-dark text-brand-charcoal/50 border border-brand-charcoal/10'"
+                      >
+                        {{ n }}
+                      </button>
+                    </div>
+                  </div>
+
+                  <!-- Segmented 1-10 Athletic Gauge: Energy -->
+                  <div class="space-y-1.5">
+                    <div class="flex justify-between items-center">
+                      <label class="field-label mb-0">Current Energy Level</label>
+                      <span class="font-mono font-bold text-xs text-brand-accent">{{ form.lifestyle.energy_level }} / 10</span>
+                    </div>
+                    <div class="grid grid-cols-10 gap-1">
+                      <button
+                        v-for="n in 10"
+                        :key="n"
+                        type="button"
+                        @click="form.lifestyle.energy_level = n"
+                        class="h-9 rounded-lg text-[11px] font-bold transition-all active:scale-90"
+                        :class="n <= form.lifestyle.energy_level ? 'bg-brand-accent text-white' : 'bg-brand-dark text-brand-charcoal/50 border border-brand-charcoal/10'"
+                      >
+                        {{ n }}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label class="field-label">Biggest Lifestyle Challenges</label>
+                    <div class="flex flex-wrap gap-2">
+                      <button
+                        v-for="item in lifestyleChallenges"
+                        :key="item"
+                        type="button"
+                        @click="toggleArrayItem(form.lifestyle.challenges, item)"
+                        :class="form.lifestyle.challenges.includes(item) ? 'chip-active' : 'chip-idle'"
+                      >
+                        {{ item }}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- STEP 3: NUTRITION -->
+              <div v-else-if="currentStep === 3" class="space-y-4">
+                <div class="lux-card space-y-3.5">
+                  <div class="grid grid-cols-2 gap-3">
+                    <div>
+                      <label class="field-label">Meals / Day</label>
+                      <select v-model="form.nutrition.meals_per_day" class="field-input">
+                        <option>1–2 meals</option>
+                        <option>3 meals</option>
+                        <option>4+ meals</option>
+                        <option>Irregular</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label class="field-label">Water / Day</label>
+                      <select v-model="form.nutrition.water_intake" class="field-input">
+                        <option>Under 1.0 L</option>
+                        <option>1.0 – 1.5 L</option>
+                        <option>1.5 – 2.0 L</option>
+                        <option>2.0 – 3.0 L</option>
+                        <option>3.0 L+</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div class="grid grid-cols-2 gap-3">
+                    <div>
+                      <label class="field-label">Eat Out Frequency</label>
+                      <select v-model="form.nutrition.eat_out_frequency" class="field-input">
+                        <option>Rarely</option>
+                        <option>1–2 times / week</option>
+                        <option>3–5 times / week</option>
+                        <option>Almost daily</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label class="field-label">Sugary Drinks</label>
+                      <select v-model="form.nutrition.sugary_drinks_frequency" class="field-input">
+                        <option>Rarely / Never</option>
+                        <option>1–2 times / week</option>
+                        <option>3–5 times / week</option>
+                        <option>Daily</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label class="field-label">Dietary Pattern</label>
+                    <div class="flex flex-wrap gap-2">
+                      <button v-for="d in dietaryPatterns" :key="d" type="button" @click="toggleArrayItem(form.nutrition.dietary_patterns, d)" :class="form.nutrition.dietary_patterns.includes(d) ? 'chip-active' : 'chip-idle'">{{ d }}</button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label class="field-label">Food Allergies / Intolerances</label>
+                    <input v-model="form.nutrition.food_allergies" type="text" placeholder="e.g. Seafood, lactose, nuts (or None)" class="field-input" />
+                  </div>
+
+                  <div>
+                    <label class="field-label">Biggest Nutrition Challenges</label>
+                    <div class="flex flex-wrap gap-2">
+                      <button v-for="c in nutritionChallenges" :key="c" type="button" @click="toggleArrayItem(form.nutrition.challenges, c)" :class="form.nutrition.challenges.includes(c) ? 'chip-active' : 'chip-idle'">{{ c }}</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="lux-card space-y-2.5">
+                  <div>
+                    <h3 class="font-heading font-bold text-sm uppercase text-brand-charcoal">Typical Daily Food Record</h3>
+                    <p class="text-[11px] text-brand-muted">Quick snapshot of what you usually eat.</p>
+                  </div>
+                  <input v-model="form.nutrition.food_record_breakfast" type="text" placeholder="Breakfast (e.g. Kopi O + 2 eggs)" class="field-input" />
+                  <input v-model="form.nutrition.food_record_lunch" type="text" placeholder="Lunch (e.g. Economy rice / chicken rice)" class="field-input" />
+                  <input v-model="form.nutrition.food_record_dinner" type="text" placeholder="Dinner (e.g. Home-cooked / noodles)" class="field-input" />
+                  <input v-model="form.nutrition.food_record_snacks" type="text" placeholder="Snacks & Drinks" class="field-input" />
+                </div>
+              </div>
+
+              <!-- STEP 4: EXERCISE & FITNESS -->
+              <div v-else-if="currentStep === 4" class="space-y-4">
+                <div class="lux-card space-y-4">
+                  <div class="grid grid-cols-2 gap-3">
+                    <div>
+                      <label class="field-label">Realistic Days / Week</label>
+                      <select v-model="form.fitness.realistic_days_per_week" class="field-input">
+                        <option>2 Days</option>
+                        <option>3 Days</option>
+                        <option>4 Days</option>
+                        <option>5 Days</option>
+                        <option>6 Days</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label class="field-label">Time / Workout</label>
+                      <select v-model="form.fitness.realistic_time_per_workout" class="field-input">
+                        <option>20–30 mins</option>
+                        <option>30–45 mins</option>
+                        <option>45–60 mins</option>
+                        <option>60+ mins</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div class="bg-brand-earth text-white rounded-2xl px-4 py-3 flex items-center justify-between text-xs">
+                    <span class="text-white/80">Recommended Split</span>
+                    <span class="font-bold text-brand-sand">{{ splitRecommendation }}</span>
+                  </div>
+
+                  <div class="grid grid-cols-2 gap-3">
+                    <div>
+                      <label class="field-label">Gym Access?</label>
+                      <div class="grid grid-cols-2 gap-1.5">
+                        <button v-for="o in (['Yes', 'No'] as const)" :key="o" type="button" @click="form.fitness.has_gym_access = o" :class="form.fitness.has_gym_access === o ? 'pill-active' : 'pill-idle'">{{ o }}</button>
+                      </div>
+                    </div>
+                    <div>
+                      <label class="field-label">Exercised Before?</label>
+                      <div class="grid grid-cols-2 gap-1.5">
+                        <button v-for="o in (['Yes', 'No'] as const)" :key="o" type="button" @click="form.fitness.exercised_before = o" :class="form.fitness.exercised_before === o ? 'pill-active' : 'pill-idle'">{{ o }}</button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label class="field-label">Available Equipment</label>
+                    <div class="flex flex-wrap gap-2">
+                      <button v-for="eq in equipmentOptions" :key="eq" type="button" @click="toggleArrayItem(form.fitness.available_equipment, eq)" :class="form.fitness.available_equipment.includes(eq) ? 'chip-active' : 'chip-idle'">{{ eq }}</button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label class="field-label">Exercises You Enjoy</label>
+                    <div class="flex flex-wrap gap-2">
+                      <button v-for="ex in exerciseTypes" :key="ex" type="button" @click="toggleArrayItem(form.fitness.enjoyed_exercises, ex)" :class="form.fitness.enjoyed_exercises.includes(ex) ? 'chip-active' : 'chip-idle'">{{ ex }}</button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label class="field-label">Consistency Barriers</label>
+                    <div class="flex flex-wrap gap-2">
+                      <button v-for="b in consistencyBarriers" :key="b" type="button" @click="toggleArrayItem(form.fitness.consistency_barriers, b)" :class="form.fitness.consistency_barriers.includes(b) ? 'chip-active' : 'chip-idle'">{{ b }}</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- STEP 5: SLEEP & RECOVERY -->
+              <div v-else-if="currentStep === 5" class="lux-card space-y-4">
+                <div class="grid grid-cols-2 gap-3">
+                  <div>
+                    <label class="field-label">Avg Sleep / Night</label>
+                    <select v-model="form.sleep_recovery.sleep_hours" class="field-input">
+                      <option>Under 5 hours</option>
+                      <option>5–6 hours</option>
+                      <option>6–7 hours</option>
+                      <option>7–8 hours</option>
+                      <option>8+ hours</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="field-label">Workout Recovery</label>
+                    <select v-model="form.sleep_recovery.recovery_time" class="field-input">
+                      <option>Same day</option>
+                      <option>1–2 days</option>
+                      <option>3+ days</option>
+                    </select>
+                  </div>
+                </div>
+
+                <!-- Segmented 1-10 Gauge: Sleep Quality -->
+                <div class="space-y-1.5">
+                  <div class="flex justify-between items-center">
+                    <label class="field-label mb-0">Sleep Quality</label>
+                    <span class="font-mono font-bold text-xs text-brand-accent">{{ form.sleep_recovery.sleep_quality }} / 10</span>
+                  </div>
+                  <div class="grid grid-cols-10 gap-1">
+                    <button
+                      v-for="n in 10"
+                      :key="n"
+                      type="button"
+                      @click="form.sleep_recovery.sleep_quality = n"
+                      class="h-9 rounded-lg text-[11px] font-bold transition-all active:scale-90"
+                      :class="n <= form.sleep_recovery.sleep_quality ? 'bg-brand-earth text-white' : 'bg-brand-dark text-brand-charcoal/50 border border-brand-charcoal/10'"
+                    >
+                      {{ n }}
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label class="field-label">Feel Refreshed on Waking?</label>
+                  <div class="grid grid-cols-3 gap-2">
+                    <button v-for="o in (['Yes', 'No', 'Sometimes'] as const)" :key="o" type="button" @click="form.sleep_recovery.feels_refreshed = o" :class="form.sleep_recovery.feels_refreshed === o ? 'pill-active' : 'pill-idle'">{{ o }}</button>
+                  </div>
+                </div>
+
+                <div>
+                  <label class="field-label">What affects your recovery most?</label>
+                  <div class="flex flex-wrap gap-2">
+                    <button v-for="r in recoveryChallenges" :key="r" type="button" @click="toggleArrayItem(form.sleep_recovery.recovery_challenges, r)" :class="form.sleep_recovery.recovery_challenges.includes(r) ? 'chip-active' : 'chip-idle'">{{ r }}</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- STEP 6: HEALTH & GOALS -->
+              <div v-else-if="currentStep === 6" class="space-y-4">
+                <div class="lux-card space-y-4">
+                  <h3 class="font-heading font-bold text-sm uppercase text-brand-charcoal">Your Coaching Goal</h3>
+
+                  <div>
+                    <label class="field-label">Primary Goal *</label>
+                    <div class="flex flex-wrap gap-2">
+                      <button v-for="g in primaryGoals" :key="g" type="button" @click="form.health_and_goals.primary_goal = g" :class="form.health_and_goals.primary_goal === g ? 'chip-active' : 'chip-idle'">{{ g }}</button>
+                    </div>
+                  </div>
+
+                  <div class="grid grid-cols-2 gap-3">
+                    <div>
+                      <label class="field-label">Target Weight (kg)</label>
+                      <input v-model.number="form.health_and_goals.target_weight_kg" type="number" step="0.1" placeholder="e.g. 68" class="field-input font-mono" />
+                    </div>
+                    <div>
+                      <label class="field-label">Target Body Fat %</label>
+                      <input v-model.number="form.health_and_goals.desired_body_fat_pct" type="number" step="0.1" placeholder="Optional" class="field-input font-mono" />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label class="field-label">Preferred Coaching Duration *</label>
+                    <div class="grid grid-cols-3 gap-2">
+                      <button
+                        v-for="dur in (['3 Months', '6 Months', '12 Months'] as const)"
+                        :key="dur"
+                        type="button"
+                        @click="form.health_and_goals.preferred_duration = dur"
+                        class="py-3 rounded-2xl border-2 text-center transition-all active:scale-95"
+                        :class="form.health_and_goals.preferred_duration === dur
+                          ? 'bg-brand-earth text-white border-brand-earth shadow-md'
+                          : 'bg-brand-dark text-brand-charcoal border-brand-charcoal/10'"
+                      >
+                        <p class="font-heading font-black text-sm">{{ dur }}</p>
+                      </button>
+                    </div>
+                  </div>
+
+                  <!-- Commitment 1-10 -->
+                  <div class="space-y-1.5">
+                    <div class="flex justify-between items-center">
+                      <label class="field-label mb-0">Commitment Level</label>
+                      <span class="font-mono font-bold text-xs text-brand-accent">{{ form.health_and_goals.commitment_level }} / 10</span>
+                    </div>
+                    <div class="grid grid-cols-10 gap-1">
+                      <button
+                        v-for="n in 10"
+                        :key="n"
+                        type="button"
+                        @click="form.health_and_goals.commitment_level = n"
+                        class="h-9 rounded-lg text-[11px] font-bold transition-all active:scale-90"
+                        :class="n <= form.health_and_goals.commitment_level ? 'bg-brand-accent text-white' : 'bg-brand-dark text-brand-charcoal/50 border border-brand-charcoal/10'"
+                      >
+                        {{ n }}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label class="field-label">Why is this goal important to you?</label>
+                    <textarea v-model="form.health_and_goals.goal_why" rows="2" placeholder="More energy, confidence, health..." class="field-input"></textarea>
+                  </div>
+
+                  <div>
+                    <label class="field-label">Support You Expect</label>
+                    <div class="flex flex-wrap gap-2">
+                      <button v-for="s in supportOptions" :key="s" type="button" @click="toggleArrayItem(form.health_and_goals.expected_support, s)" :class="form.health_and_goals.expected_support.includes(s) ? 'chip-active' : 'chip-idle'">{{ s }}</button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Health Quick Screen -->
+                <div class="lux-card space-y-2.5">
+                  <h3 class="font-heading font-bold text-sm uppercase text-brand-charcoal">Health History</h3>
+                  <div
+                    v-for="hq in healthQuestions"
+                    :key="hq.key"
+                    class="flex items-center justify-between gap-2 py-2 border-b border-brand-charcoal/5 last:border-0"
+                  >
+                    <span class="text-xs text-brand-charcoal leading-snug">{{ hq.label }}</span>
+                    <div class="flex items-center gap-1 shrink-0">
+                      <button
+                        v-for="opt in (hq.allowNA ? ['Yes', 'No', 'Not applicable'] : ['Yes', 'No'])"
+                        :key="opt"
+                        type="button"
+                        @click="(form.health_and_goals as any)[hq.key] = opt"
+                        class="px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all"
+                        :class="(form.health_and_goals as any)[hq.key] === opt
+                          ? (opt === 'Yes' ? 'bg-amber-600 text-white border-amber-600' : 'bg-brand-earth text-white border-brand-earth')
+                          : 'bg-brand-dark text-brand-charcoal/70 border-brand-charcoal/15'"
+                      >
+                        {{ opt === 'Not applicable' ? 'N/A' : opt }}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- STEP 7: PAR-Q+ & PDPA CONSENT -->
+              <div v-else-if="currentStep === 7" class="space-y-4">
+                <div class="lux-card space-y-3">
+                  <div class="flex items-center justify-between">
+                    <h3 class="font-heading font-bold text-sm uppercase text-brand-charcoal">Official PAR-Q+ Screening</h3>
+                    <a href="https://eparmedx.com/" target="_blank" rel="noopener" class="text-[10px] font-bold text-brand-accent underline">PAR-Q+</a>
+                  </div>
+
+                  <div v-for="pq in parqQuestions" :key="pq.key" class="p-3 bg-brand-dark rounded-2xl border border-brand-charcoal/10 space-y-2">
+                    <p class="text-xs text-brand-charcoal leading-snug">{{ pq.label }}</p>
+                    <div class="grid grid-cols-2 gap-2">
+                      <button
+                        v-for="opt in (['No', 'Yes'] as const)"
+                        :key="opt"
+                        type="button"
+                        @click="screening.parq_answers[pq.key] = opt"
+                        class="py-1.5 rounded-xl text-xs font-bold border transition-all"
+                        :class="screening.parq_answers[pq.key] === opt
+                          ? (opt === 'Yes' ? 'bg-amber-600 text-white border-amber-600' : 'bg-brand-earth text-white border-brand-earth')
+                          : 'bg-brand-cream text-brand-charcoal/70 border-brand-charcoal/15'"
+                      >
+                        {{ opt }}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div v-if="hasHealthFlags || parqFlagged" class="p-3.5 bg-amber-50 border border-amber-300 rounded-2xl space-y-2">
+                    <p class="text-xs font-bold text-amber-900">Additional Health Details Required *</p>
+                    <textarea
+                      v-model="screening.health_details"
+                      rows="3"
+                      placeholder="Briefly describe the condition, injury, or medication for Coach Yondy..."
+                      class="w-full bg-white border border-amber-300 rounded-xl p-2.5 text-xs text-brand-charcoal focus:outline-none focus:border-amber-600"
+                    ></textarea>
+                  </div>
+                </div>
+
+                <div class="lux-card space-y-2.5">
+                  <h3 class="font-heading font-bold text-sm uppercase text-brand-charcoal">Safety Acknowledgements *</h3>
+                  <label class="check-row"><input v-model="screening.acknowledgements.info_accurate" type="checkbox" class="mt-0.5 accent-brand-accent" /><span>All information provided is accurate and complete.</span></label>
+                  <label class="check-row"><input v-model="screening.acknowledgements.notify_changes" type="checkbox" class="mt-0.5 accent-brand-accent" /><span>I will inform my coach immediately of any health changes.</span></label>
+                  <label class="check-row"><input v-model="screening.acknowledgements.not_medical_treatment" type="checkbox" class="mt-0.5 accent-brand-accent" /><span>I understand online coaching is not medical treatment.</span></label>
+                  <label class="check-row"><input v-model="screening.acknowledgements.stop_if_symptoms" type="checkbox" class="mt-0.5 accent-brand-accent" /><span>I will stop exercising if unusual symptoms occur and seek medical care.</span></label>
+                  <label class="check-row"><input v-model="screening.acknowledgements.remote_coaching_limits" type="checkbox" class="mt-0.5 accent-brand-accent" /><span>I understand remote coaching limits and form instructions.</span></label>
+                  <label class="check-row"><input v-model="screening.acknowledgements.accurate_progress_reporting" type="checkbox" class="mt-0.5 accent-brand-accent" /><span>I agree to provide honest weekly check-in data.</span></label>
+                </div>
+
+                <div class="lux-card space-y-2.5">
+                  <h3 class="font-heading font-bold text-sm uppercase text-brand-charcoal">Privacy & Photo Consents (PDPA)</h3>
+                  <label class="check-row"><input v-model="screening.consents.coaching_data" type="checkbox" class="mt-0.5 accent-brand-accent" /><span><strong>[Required]</strong> Consent to use personal data for coaching.</span></label>
+                  <label class="check-row"><input v-model="screening.consents.health_records" type="checkbox" class="mt-0.5 accent-brand-accent" /><span><strong>[Required]</strong> Consent to store health records (coach-only access).</span></label>
+                  <label class="check-row"><input v-model="screening.consents.private_progress_photos" type="checkbox" class="mt-0.5 accent-brand-accent" /><span><strong>[Required]</strong> Consent to private coaching progress photos.</span></label>
+                  <label class="check-row bg-brand-dark p-2.5 rounded-xl border border-brand-charcoal/10">
+                    <input v-model="screening.consents.marketing_photos_optional" type="checkbox" class="mt-0.5 accent-brand-accent" />
+                    <span><strong>[Optional]</strong> Voluntarily allow before/after photos for marketing.</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+          </Transition>
         </div>
+      </Transition>
+    </main>
 
-        <!-- Safety Acknowledgements -->
-        <div class="bg-brand-cream border border-brand-charcoal/10 rounded-3xl p-5 space-y-2.5 shadow-sm">
-          <h3 class="font-heading font-bold text-sm uppercase text-brand-charcoal">Safety & Remote Coaching Acknowledgements *</h3>
-          <label class="check-row"><input v-model="screening.acknowledgements.info_accurate" type="checkbox" class="mt-0.5 accent-brand-accent" /><span>I confirm all information provided is accurate and complete.</span></label>
-          <label class="check-row"><input v-model="screening.acknowledgements.notify_changes" type="checkbox" class="mt-0.5 accent-brand-accent" /><span>I agree to inform my coach immediately of any changes in my health.</span></label>
-          <label class="check-row"><input v-model="screening.acknowledgements.not_medical_treatment" type="checkbox" class="mt-0.5 accent-brand-accent" /><span>I understand online personal training is not medical diagnosis or treatment.</span></label>
-          <label class="check-row"><input v-model="screening.acknowledgements.stop_if_symptoms" type="checkbox" class="mt-0.5 accent-brand-accent" /><span>I will stop exercising immediately if unusual symptoms (chest pain, dizziness, sharp pain) occur and seek medical attention.</span></label>
-          <label class="check-row"><input v-model="screening.acknowledgements.remote_coaching_limits" type="checkbox" class="mt-0.5 accent-brand-accent" /><span>I understand the limits of remote coaching and the importance of following form instructions.</span></label>
-          <label class="check-row"><input v-model="screening.acknowledgements.accurate_progress_reporting" type="checkbox" class="mt-0.5 accent-brand-accent" /><span>I agree to provide honest weekly check-in and progress data.</span></label>
-        </div>
-
-        <!-- Separate Malaysia PDPA Consents -->
-        <div class="bg-brand-cream border border-brand-charcoal/10 rounded-3xl p-5 space-y-2.5 shadow-sm">
-          <div>
-            <h3 class="font-heading font-bold text-sm uppercase text-brand-charcoal">Privacy & Photo Consents (PDPA)</h3>
-            <p class="text-[11px] text-brand-muted">Your health data is restricted to your coach. Marketing photo consent is completely optional.</p>
-          </div>
-          <label class="check-row"><input v-model="screening.consents.coaching_data" type="checkbox" class="mt-0.5 accent-brand-accent" /><span><strong>[Required]</strong> I consent to Endure Fitness collecting and using my personal data for online coaching.</span></label>
-          <label class="check-row"><input v-model="screening.consents.health_records" type="checkbox" class="mt-0.5 accent-brand-accent" /><span><strong>[Required]</strong> I consent to secure storage of my health & fitness assessment records.</span></label>
-          <label class="check-row"><input v-model="screening.consents.private_progress_photos" type="checkbox" class="mt-0.5 accent-brand-accent" /><span><strong>[Required]</strong> I consent to optional progress photos being stored strictly for private coaching review.</span></label>
-          <label class="check-row bg-brand-dark p-2.5 rounded-xl border border-brand-charcoal/10">
-            <input v-model="screening.consents.marketing_photos_optional" type="checkbox" class="mt-0.5 accent-brand-accent" />
-            <span><strong>[Optional]</strong> I voluntarily allow Endure Fitness to feature my before-and-after transformation photos for marketing. (Not required for coaching.)</span>
-          </label>
-        </div>
-      </div>
-
-      <!-- Bottom Wizard Navigation -->
-      <div class="flex items-center justify-between gap-3 pt-1">
-        <button
-          v-if="currentStep > 1"
-          type="button"
-          @click="prevStep"
-          class="px-5 py-3 rounded-2xl bg-brand-cream border border-brand-charcoal/15 text-brand-charcoal font-bold text-xs active:scale-95 transition-all"
-        >
-          Back
-        </button>
-        <div v-else></div>
-
+    <!-- GLASSMORPHIC FIXED BOTTOM THUMB BAR (Steps 1..7) -->
+    <div
+      v-if="currentStep > 0 && !submittedResult"
+      class="fixed bottom-0 left-0 right-0 z-40 bg-brand-dark/90 backdrop-blur-xl border-t border-brand-charcoal/10 px-4 pt-3 pb-safe"
+    >
+      <div class="max-w-md mx-auto">
         <button
           v-if="currentStep < totalSteps"
           type="button"
           @click="nextStep"
-          class="flex-1 bg-brand-earth text-white font-heading font-black text-sm uppercase tracking-wider py-3.5 px-6 rounded-2xl hover:bg-brand-accent active:scale-98 transition-all shadow-md flex items-center justify-center gap-2"
+          class="w-full bg-brand-earth hover:bg-brand-accent text-white font-heading font-black text-sm uppercase tracking-wider py-4 rounded-2xl shadow-lg transition-all active:scale-95 flex items-center justify-center gap-2"
         >
-          <span>Continue to Step {{ currentStep + 1 }}</span>
+          <span>Continue</span>
           <Icon name="ph:arrow-right-bold" class="w-4 h-4" />
         </button>
 
         <button
           v-else
           type="button"
+          :disabled="submitting"
           @click="submitAll"
-          class="flex-1 bg-brand-accent text-white font-heading font-black text-sm uppercase tracking-wider py-3.5 px-6 rounded-2xl hover:bg-brand-earth active:scale-98 transition-all shadow-md flex items-center justify-center gap-2"
+          class="w-full bg-brand-accent hover:bg-brand-earth text-white font-heading font-black text-sm uppercase tracking-wider py-4 rounded-2xl shadow-lg transition-all active:scale-95 flex items-center justify-center gap-2 disabled:opacity-50"
         >
-          <Icon name="ph:check-circle-bold" class="w-4 h-4" />
-          <span>Submit Onboarding & PAR-Q+</span>
+          <Icon name="ph:check-circle-bold" class="w-5 h-5" />
+          <span>{{ submitting ? 'Saving Blueprint...' : 'Complete My Blueprint' }}</span>
         </button>
       </div>
-    </template>
+    </div>
   </div>
 </template>
 
 <style scoped>
+.pb-safe {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom, 1rem));
+}
+.lux-card {
+  @apply bg-brand-cream border border-brand-charcoal/10 rounded-3xl p-5 shadow-sm;
+}
 .field-label {
-  @apply block text-[11px] font-bold text-brand-charcoal/80 mb-1;
+  @apply block text-[11px] font-bold text-brand-charcoal/80 mb-1.5;
 }
 .field-input {
-  @apply w-full bg-brand-dark border border-brand-charcoal/15 rounded-xl px-3 py-2.5 text-xs text-brand-charcoal placeholder-brand-charcoal/40 focus:outline-none focus:border-brand-accent;
+  @apply w-full bg-brand-dark border border-brand-charcoal/15 rounded-2xl px-3.5 py-3 text-xs text-brand-charcoal placeholder-brand-charcoal/40 focus:outline-none focus:border-brand-accent transition-colors;
 }
 .pill-active {
-  @apply py-2 px-3 rounded-xl text-xs font-bold bg-brand-earth text-white border border-brand-earth transition-all;
+  @apply py-2.5 px-3 rounded-2xl text-xs font-bold bg-brand-earth text-white border-2 border-brand-earth transition-all active:scale-95 shadow-sm;
 }
 .pill-idle {
-  @apply py-2 px-3 rounded-xl text-xs font-bold bg-brand-dark text-brand-charcoal/75 border border-brand-charcoal/15 transition-all;
+  @apply py-2.5 px-3 rounded-2xl text-xs font-bold bg-brand-dark text-brand-charcoal/75 border-2 border-brand-charcoal/10 transition-all active:scale-95;
 }
 .chip-active {
-  @apply px-3 py-1.5 rounded-full text-[11px] font-bold bg-brand-accent text-white border border-brand-accent transition-all;
+  @apply px-3.5 py-2 rounded-full text-[11px] font-bold bg-brand-earth text-white border border-brand-earth transition-all active:scale-95 shadow-sm;
 }
 .chip-idle {
-  @apply px-3 py-1.5 rounded-full text-[11px] font-medium bg-brand-dark text-brand-charcoal/80 border border-brand-charcoal/15 transition-all;
+  @apply px-3.5 py-2 rounded-full text-[11px] font-medium bg-brand-dark text-brand-charcoal/80 border border-brand-charcoal/15 transition-all active:scale-95;
 }
 .check-row {
   @apply flex items-start gap-2.5 text-xs text-brand-charcoal leading-snug cursor-pointer;
+}
+
+/* Smooth Luxury Directional Slide Transitions */
+.slide-forward-enter-active,
+.slide-forward-leave-active,
+.slide-backward-enter-active,
+.slide-backward-leave-active {
+  transition: all 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.slide-forward-enter-from {
+  opacity: 0;
+  transform: translateX(28px);
+}
+.slide-forward-leave-to {
+  opacity: 0;
+  transform: translateX(-28px);
+}
+.slide-backward-enter-from {
+  opacity: 0;
+  transform: translateX(-28px);
+}
+.slide-backward-leave-to {
+  opacity: 0;
+  transform: translateX(28px);
+}
+
+.fade-scale-enter-active,
+.fade-scale-leave-active {
+  transition: all 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.fade-scale-enter-from,
+.fade-scale-leave-to {
+  opacity: 0;
+  transform: scale(0.97) translateY(10px);
 }
 </style>

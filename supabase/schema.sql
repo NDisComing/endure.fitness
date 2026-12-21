@@ -337,3 +337,41 @@ create policy "Coaches can view assigned client program reviews" on public.progr
       where profiles.id = program_reviews.client_id and profiles.coach_id = auth.uid()
     )
   );
+
+-- 12. PUBLIC MARKETING ASSESSMENT LEADS FUNNEL (/assessment)
+create table public.assessment_leads (
+  id uuid default gen_random_uuid() primary key,
+  full_name text not null,
+  email text not null,
+  phone text,
+  primary_goal text not null,
+  gender text not null,
+  age int not null,
+  height_cm numeric(5,1) not null,
+  weight_kg numeric(5,1) not null,
+  target_weight_kg numeric(5,1),
+  activity_level text not null,
+  training_days text not null,
+  biggest_challenge text,
+  preferred_duration text default '3 Months',
+  blueprint jsonb not null default '{}'::jsonb,
+  lead_status text default 'new' not null, -- 'new', 'contacted', 'converted'
+  created_at timestamptz default now()
+);
+
+alter table public.assessment_leads enable row level security;
+
+-- Public visitors can submit the free marketing assessment without logging in
+create policy "Anyone can submit assessment lead" on public.assessment_leads
+  for insert to anon, authenticated
+  with check (true);
+
+-- Only coaches can view and update marketing leads
+create policy "Coaches can view and manage assessment leads" on public.assessment_leads
+  for all to authenticated
+  using (
+    exists (
+      select 1 from public.profiles
+      where profiles.id = (select auth.uid()) and profiles.role = 'coach'
+    )
+  );
