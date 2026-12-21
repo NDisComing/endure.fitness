@@ -41,48 +41,72 @@ const openVideo = (ex: Exercise) => {
       <p class="text-xs text-brand-charcoal/70 mt-0.5">Biomechanical video cues & progressive set tracking</p>
     </div>
 
-    <!-- Split Day Selector Tabs -->
-    <div class="flex gap-2 overflow-x-auto pb-1">
-      <button
-        v-for="split in splits"
-        :key="split.id"
-        @click="activeSplitId = split.id"
-        class="py-2.5 px-4 rounded-xl text-left border transition-all shrink-0 shadow-sm"
-        :class="activeSplitId === split.id 
-          ? 'bg-brand-accent text-white border-brand-accent font-bold shadow-[0_4px_15px_rgba(250,129,18,0.35)]' 
-          : 'bg-brand-gray border-brand-charcoal/15 text-brand-charcoal hover:border-brand-accent'"
-      >
-        <p class="text-[10px] uppercase opacity-80 font-semibold">{{ split.day }}</p>
-        <p class="font-heading font-black text-xs uppercase mt-0.5">{{ split.title }}</p>
-      </button>
-    </div>
-
-    <!-- Workout Routine Overview Banner -->
-    <div class="bg-brand-gray border border-brand-charcoal/10 rounded-2xl p-4 flex items-center justify-between shadow-sm">
+    <!-- Empty State for New Real Clients -->
+    <div
+      v-if="store.exercisesList.value.length === 0"
+      class="bg-brand-cream border border-dashed border-brand-charcoal/20 rounded-3xl p-8 text-center space-y-3 shadow-sm"
+    >
+      <div class="w-14 h-14 rounded-2xl bg-brand-dark text-brand-accent mx-auto flex items-center justify-center">
+        <Icon name="ph:barbell-bold" class="w-7 h-7" />
+      </div>
       <div>
-        <h3 class="font-heading font-black text-base text-brand-charcoal">
-          {{ splits.find(s => s.id === activeSplitId)?.title }}
-        </h3>
-        <p class="text-xs text-brand-charcoal/70">
-          Focus: {{ splits.find(s => s.id === activeSplitId)?.focus }}
+        <h3 class="font-heading font-black text-lg uppercase text-brand-charcoal">Program Coming Soon</h3>
+        <p class="text-xs text-brand-muted mt-1 leading-relaxed">
+          Your personalised training split and exercise demo videos will appear here once Coach Yondy finishes reviewing your assessment.
         </p>
       </div>
-
-      <span class="bg-brand-accent/15 border border-brand-accent/40 text-brand-accent text-xs font-bold px-3 py-1 rounded-full">
-        {{ store.exercisesList.value.length }} Exercises
-      </span>
+      <NuxtLink
+        to="/client/onboarding"
+        class="inline-block bg-brand-earth text-white font-heading font-black text-xs uppercase tracking-wider px-5 py-2.5 rounded-xl hover:bg-brand-accent transition-colors"
+      >
+        Check Onboarding Status
+      </NuxtLink>
     </div>
 
-    <!-- Exercise Cards List -->
-    <div class="space-y-4">
-      <ExerciseCard
-        v-for="(exercise, index) in store.exercisesList.value"
-        :key="exercise.id"
-        :exercise="exercise"
-        :index="index"
-        @playVideo="openVideo"
-      />
-    </div>
+    <template v-else>
+      <!-- Split Day Selector Tabs -->
+      <div class="flex gap-2 overflow-x-auto pb-1">
+        <button
+          v-for="split in splits"
+          :key="split.id"
+          @click="activeSplitId = split.id"
+          class="py-2.5 px-4 rounded-xl text-left border transition-all shrink-0 shadow-sm"
+          :class="activeSplitId === split.id 
+            ? 'bg-brand-accent text-white border-brand-accent font-bold shadow-[0_4px_15px_rgba(250,129,18,0.35)]' 
+            : 'bg-brand-gray border-brand-charcoal/15 text-brand-charcoal hover:border-brand-accent'"
+        >
+          <p class="text-[10px] uppercase opacity-80 font-semibold">{{ split.day }}</p>
+          <p class="font-heading font-black text-xs uppercase mt-0.5">{{ split.title }}</p>
+        </button>
+      </div>
+
+      <!-- Workout Routine Overview Banner -->
+      <div class="bg-brand-gray border border-brand-charcoal/10 rounded-2xl p-4 flex items-center justify-between shadow-sm">
+        <div>
+          <h3 class="font-heading font-black text-base text-brand-charcoal">
+            {{ splits.find(s => s.id === activeSplitId)?.title }}
+          </h3>
+          <p class="text-xs text-brand-charcoal/70">
+            Focus: {{ splits.find(s => s.id === activeSplitId)?.focus }}
+          </p>
+        </div>
+
+        <span class="bg-brand-accent/15 border border-brand-accent/40 text-brand-accent text-xs font-bold px-3 py-1 rounded-full">
+          {{ store.exercisesList.value.length }} Exercises
+        </span>
+      </div>
+
+      <!-- Exercise Cards List -->
+      <div class="space-y-4">
+        <ExerciseCard
+          v-for="(exercise, index) in store.exercisesList.value"
+          :key="exercise.id"
+          :exercise="exercise"
+          :index="index"
+          @playVideo="openVideo"
+        />
+      </div>
+    </template>
 
     <!-- Video Modal Player -->
     <VideoPlayerModal

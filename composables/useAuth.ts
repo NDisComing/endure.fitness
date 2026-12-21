@@ -31,18 +31,28 @@ export const useAuth = () => {
 
     const { data, error } = await supabase
       .from('profiles')
-      .select('id, full_name, role, client_code, phone_number, coaching_duration, health_status')
+      .select('id, full_name, role, client_code, phone_number, coaching_duration, program_start_date, program_end_date, health_status, client_status, payment_status, weekly_checkin_status, monthly_review_status, target_calories, target_protein, target_carbs, target_fat, target_daily_steps, weekly_training_schedule, injuries_notes')
       .eq('id', user.id)
       .maybeSingle()
 
     if (error) {
       console.warn('[EndureAuth] Could not fetch profile:', error.message)
+      store.syncAuthenticatedUser(user, null)
       return null
     }
 
     if (data) {
       authProfile.value = data as AuthProfile
-      store.switchRole(data.role === 'coach' ? 'coach' : 'client')
+      let coachClients: any[] | undefined = undefined
+      if (data.role === 'coach') {
+        const { data: realClients } = await supabase
+          .from('profiles')
+          .select('*')
+          .eq('role', 'client')
+          .order('created_at', { ascending: false })
+        coachClients = realClients || []
+      }
+      store.syncAuthenticatedUser(user, data as any, coachClients)
       return authProfile.value
     }
 
@@ -52,7 +62,7 @@ export const useAuth = () => {
       full_name: user.email?.split('@')[0] || 'Endure Member',
       role: 'client'
     }
-    store.switchRole('client')
+    store.syncAuthenticatedUser(user, authProfile.value)
     return authProfile.value
   }
 

@@ -30,28 +30,34 @@ const scannedImageUrl = ref('')
 const scannedMealType = ref<'Breakfast' | 'Lunch' | 'Dinner' | 'Snack'>('Lunch')
 const initialParsedItems = ref<any[]>([])
 const aiCoachTip = ref('')
+const scanError = ref('')
 
 const handlePhotoCaptured = async (payload: { imageBase64: string; mealType: 'Breakfast' | 'Lunch' | 'Dinner' | 'Snack' }) => {
   scannedImageUrl.value = payload.imageBase64
   scannedMealType.value = payload.mealType
   showCamera.value = false
+  scanError.value = ''
 
   try {
     const res: any = await $fetch('/api/ai/scan-food', {
       method: 'POST',
       body: {
         imageBase64: payload.imageBase64,
-        mealType: payload.mealType
+        mealType: payload.mealType,
+        allowFallback: store.isDemoAccount.value
       }
     })
 
-    if (res?.data) {
+    if (res?.success && res?.data) {
       initialParsedItems.value = res.data.items || []
       aiCoachTip.value = res.data.coachTip || ''
       showReview.value = true
+    } else {
+      scanError.value = res?.error || 'Could not analyze meal photo. Please try again.'
     }
   } catch (err) {
     console.error('Error scanning food:', err)
+    scanError.value = 'Could not analyze meal photo right now. Please try again.'
   }
 }
 
@@ -303,6 +309,10 @@ const handleCancelSession = () => {
       </div>
     </button>
 
+    <div v-if="scanError" class="p-3 bg-red-50 border border-red-300 text-red-800 rounded-2xl text-xs font-medium">
+      {{ scanError }}
+    </div>
+
     <!-- Upcoming Scheduled Training Session Badge with Countdown -->
     <div class="bg-brand-gray border border-brand-charcoal/10 rounded-3xl p-5 relative overflow-hidden shadow-sm">
       <div class="flex items-center justify-between mb-3">
@@ -376,13 +386,23 @@ const handleCancelSession = () => {
         </NuxtLink>
       </div>
 
-      <div class="flex items-center gap-3">
+      <div v-if="store.exercisesList.value.length > 0" class="flex items-center gap-3">
         <div class="w-12 h-12 rounded-2xl bg-brand-dark border border-brand-charcoal/10 flex items-center justify-center text-brand-accent shadow-sm">
           <Icon name="ph:barbell-fill" class="w-6 h-6" />
         </div>
         <div>
           <h4 class="font-heading font-black text-base text-brand-charcoal">Monday: Push Day A</h4>
-          <p class="text-xs text-brand-charcoal/70">5 Exercises • Chest, Shoulders, Triceps</p>
+          <p class="text-xs text-brand-charcoal/70">{{ store.exercisesList.value.length }} Exercises • Ready to Log</p>
+        </div>
+      </div>
+
+      <div v-else class="flex items-center gap-3">
+        <div class="w-12 h-12 rounded-2xl bg-brand-dark border border-dashed border-brand-charcoal/20 flex items-center justify-center text-brand-muted shrink-0">
+          <Icon name="ph:barbell-bold" class="w-6 h-6" />
+        </div>
+        <div>
+          <h4 class="font-heading font-black text-sm text-brand-charcoal">No Workouts Assigned Yet</h4>
+          <p class="text-[11px] text-brand-muted">Coach Yondy will upload your custom split after your onboarding review.</p>
         </div>
       </div>
     </div>

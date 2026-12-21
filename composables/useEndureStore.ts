@@ -1,5 +1,12 @@
 import { ref, computed } from 'vue'
 
+export const MOCK_DEMO_EMAILS = ['client.test@email.com', 'coach.test@email.com']
+
+export const isMockDemoAccount = (email?: string | null): boolean => {
+  if (!email) return false
+  return MOCK_DEMO_EMAILS.includes(email.trim().toLowerCase())
+}
+
 export type HealthClearanceStatus = 'not_submitted' | 'pending' | 'review_required' | 'cleared'
 export type CoachingDuration = '3 Months' | '6 Months' | '12 Months'
 export type ClientLifecycleStatus = 'Active' | 'Paused' | 'Completed'
@@ -677,6 +684,8 @@ const initialExercises: Exercise[] = [
 // Global reactive state
 const currentRole = ref<'client' | 'coach'>('client')
 const activeClientId = ref<string>('client-1')
+const isDemoAccount = ref<boolean>(true)
+const activeUserEmail = ref<string>('')
 const clientsList = ref<Profile[]>(initialClients)
 const exercisesList = ref<Exercise[]>(initialExercises)
 
@@ -699,7 +708,7 @@ const loadFromStorage = <T>(key: string, fallback: T): T => {
 }
 
 const persistClients = () => {
-  if (typeof window !== 'undefined') {
+  if (typeof window !== 'undefined' && isDemoAccount.value) {
     localStorage.setItem(STORAGE_CLIENTS_KEY, JSON.stringify(clientsList.value))
   }
 }
@@ -1030,9 +1039,104 @@ export const useEndureStore = () => {
     activeClientId.value = id
   }
 
+  // Hydrate store cleanly based on authenticated Supabase user:
+  // ONLY client.test@email.com & coach.test@email.com load mock/seed content.
+  // All real accounts start completely clean with empty stats and build up per user.
+  const syncAuthenticatedUser = (
+    user: { id: string; email?: string | null },
+    profile?: Partial<Profile> | null,
+    realCoachClients?: Profile[]
+  ) => {
+    const email = (user.email || '').trim().toLowerCase()
+    activeUserEmail.value = email
+    const demo = isMockDemoAccount(email)
+    isDemoAccount.value = demo
+
+    const role: 'coach' | 'client' = profile?.role === 'coach' ? 'coach' : 'client'
+    currentRole.value = role
+
+    if (demo) {
+      // Keep full mock showcase dataset for test accounts
+      if (!clientsList.value.length) {
+        clientsList.value = JSON.parse(JSON.stringify(initialClients))
+      }
+      if (!exercisesList.value.length) {
+        exercisesList.value = JSON.parse(JSON.stringify(initialExercises))
+      }
+      activeClientId.value = 'client-1'
+      return
+    }
+
+    // REAL ACCOUNT: Load user-scoped storage (empty by default, zero mock data!)
+    const scopePrefix = `endure_live_${user.id}`
+    const loadScoped = <T>(suffix: string, fallback: T): T =>
+      loadFromStorage<T>(`${scopePrefix}_${suffix}`, fallback)
+
+    if (role === 'coach') {
+      clientsList.value = realCoachClients && realCoachClients.length > 0
+        ? realCoachClients
+        : loadScoped<Profile[]>('clients', [])
+      activeClientId.value = clientsList.value[0]?.id || ''
+      mealLogsList.value = loadScoped<MealLog[]>('meals', [])
+      bookingsList.value = loadScoped<Booking[]>('bookings', [])
+      metricsHistory.value = loadScoped<MetricEntry[]>('metrics', [])
+      weeklyCheckinsList.value = loadScoped<WeeklyCheckin[]>('checkins', [])
+      monthlyAssessmentsList.value = loadScoped<MonthlyAssessment[]>('monthly', [])
+      programReviewsList.value = loadScoped<ProgramReview[]>('reviews', [])
+      exercisesList.value = loadScoped<Exercise[]>('exercises', [])
+      workoutLogs.value = loadScoped('workout_logs', {})
+      dailyWaterMl.value = loadScoped<number>('water_ml', 0)
+      return
+    }
+
+    // REAL CLIENT ACCOUNT: Start with clean empty stats and their own profile
+    const realProfile: Profile = {
+      id: user.id,
+      client_code: profile?.client_code || undefined,
+      full_name: profile?.full_name || user.email?.split('@')[0] || 'Endure Member',
+      role: 'client',
+      phone_number: profile?.phone_number || '',
+      coaching_duration: profile?.coaching_duration || '3 Months',
+      program_start_date: profile?.program_start_date || new Date().toISOString().split('T')[0],
+      program_end_date: profile?.program_end_date,
+      health_status: profile?.health_status || 'not_submitted',
+      client_status: profile?.client_status || 'Active',
+      payment_status: profile?.payment_status || 'Paid',
+      weekly_checkin_status: profile?.weekly_checkin_status || 'Pending',
+      monthly_review_status: profile?.monthly_review_status || 'Pending',
+      target_calories: profile?.target_calories || 2000,
+      target_protein: profile?.target_protein || 140,
+      target_carbs: profile?.target_carbs || 200,
+      target_fat: profile?.target_fat || 60,
+      target_daily_steps: profile?.target_daily_steps || 8000,
+      weekly_training_schedule: profile?.weekly_training_schedule || 'Pending Coach Setup',
+      injuries_notes: profile?.injuries_notes || '',
+      avatar_url: profile?.avatar_url || ''
+    }
+
+    clientsList.value = [realProfile]
+    activeClientId.value = user.id
+    mealLogsList.value = loadScoped<MealLog[]>('meals', [])
+    bookingsList.value = loadScoped<Booking[]>('bookings', [])
+    metricsHistory.value = loadScoped<MetricEntry[]>('metrics', [])
+    weeklyCheckinsList.value = loadScoped<WeeklyCheckin[]>('checkins', [])
+    monthlyAssessmentsList.value = loadScoped<MonthlyAssessment[]>('monthly', [])
+    programReviewsList.value = loadScoped<ProgramReview[]>('reviews', [])
+    exercisesList.value = loadScoped<Exercise[]>('exercises', [])
+    workoutLogs.value = loadScoped('workout_logs', {})
+    dailyWaterMl.value = loadScoped<number>('water_ml', 0)
+  }
+
+  const persistLiveScoped = (suffix: string, data: any) => {
+    if (typeof window === 'undefined' || isDemoAccount.value || !activeClientId.value) return
+    const key = `endure_live_${activeClientId.value}_${suffix}`
+    localStorage.setItem(key, JSON.stringify(data))
+  }
+
   // Hydration actions
   const addWater = (amountMl: number = 250) => {
     dailyWaterMl.value = Math.min(6000, dailyWaterMl.value + amountMl)
+    persistLiveScoped('water_ml', dailyWaterMl.value)
   }
 
   // Meal actions
@@ -1041,11 +1145,12 @@ export const useEndureStore = () => {
       ...meal,
       id: `meal-${Date.now()}`,
       client_id: activeClientId.value,
-      client_name: activeClient.value.full_name,
-      client_avatar: activeClient.value.avatar_url,
+      client_name: activeClient.value?.full_name || 'Member',
+      client_avatar: activeClient.value?.avatar_url,
       logged_at: new Date().toISOString()
     }
     mealLogsList.value.unshift(newMeal)
+    persistLiveScoped('meals', mealLogsList.value)
     return newMeal
   }
 
@@ -1261,6 +1366,7 @@ export const useEndureStore = () => {
       notes
     }
     metricsHistory.value.push(entry)
+    persistLiveScoped('metrics', metricsHistory.value)
     return entry
   }
 
@@ -1387,7 +1493,8 @@ export const useEndureStore = () => {
       submitted_at: new Date().toISOString()
     }
     monthlyAssessmentsList.value.unshift(newItem)
-    persistMonthly()
+    if (isDemoAccount.value) persistMonthly()
+    else persistLiveScoped('monthly', monthlyAssessmentsList.value)
 
     if (payload.weight_kg > 0) {
       addMetricEntry(
@@ -1459,7 +1566,8 @@ export const useEndureStore = () => {
       submitted_at: new Date().toISOString()
     }
     programReviewsList.value.unshift(review)
-    persistReviews()
+    if (isDemoAccount.value) persistReviews()
+    else persistLiveScoped('reviews', programReviewsList.value)
     return review
   }
 
@@ -1502,7 +1610,8 @@ export const useEndureStore = () => {
       submitted_at: new Date().toISOString()
     }
     weeklyCheckinsList.value.unshift(newCheckin)
-    persistCheckins()
+    if (isDemoAccount.value) persistCheckins()
+    else persistLiveScoped('checkins', weeklyCheckinsList.value)
 
     // Sync Master Dashboard status + weight metrics history
     updateClientTargets(client.id, { weekly_checkin_status: 'Completed' })
@@ -1541,6 +1650,8 @@ export const useEndureStore = () => {
     // State
     currentRole,
     currentUser,
+    isDemoAccount,
+    activeUserEmail,
     activeClientId,
     activeClient,
     clientsList,
@@ -1570,6 +1681,7 @@ export const useEndureStore = () => {
 
     // Actions
     switchRole,
+    syncAuthenticatedUser,
     setActiveClient,
     addWater,
     addMeal,

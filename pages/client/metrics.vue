@@ -474,7 +474,11 @@ const printReport = () => {
           <span class="text-xs text-brand-accent font-mono font-bold">{{ totalWeightDelta }}</span>
         </div>
 
-        <div class="space-y-2">
+        <div v-if="store.metricsHistory.value.length === 0" class="p-4 rounded-2xl border border-dashed border-brand-charcoal/15 text-center text-xs text-brand-muted">
+          No weigh-ins logged yet. Enter your starting morning weight above to begin tracking your trend.
+        </div>
+
+        <div v-else class="space-y-2">
           <div
             v-for="entry in store.metricsHistory.value.slice().reverse()"
             :key="entry.id"

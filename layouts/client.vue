@@ -83,18 +83,25 @@ const switchToCoach = () => {
       <div class="max-w-md mx-auto flex items-center justify-between">
         <div class="flex items-center gap-3">
           <div class="relative">
-            <img 
-              :src="store.currentUser.value.avatar_url || 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400&auto=format&fit=crop&q=80'" 
+            <img
+              v-if="store.currentUser.value?.avatar_url"
+              :src="store.currentUser.value.avatar_url"
               :alt="store.currentUser.value.full_name"
               class="w-10 h-10 rounded-full object-cover border-2 border-brand-accent shadow-[0_0_10px_rgba(34,57,111,0.35)]"
             />
+            <div
+              v-else
+              class="w-10 h-10 rounded-full bg-brand-earth text-brand-sand font-heading font-black text-sm flex items-center justify-center border-2 border-brand-accent shadow-sm uppercase"
+            >
+              {{ (store.currentUser.value?.full_name || 'EF').split(' ').map((p: string) => p[0]).join('').slice(0, 2) }}
+            </div>
             <span class="absolute bottom-0 right-0 w-2.5 h-2.5 bg-brand-accent rounded-full ring-2 ring-brand-gray"></span>
           </div>
           <div>
             <div class="flex items-center gap-2">
-              <h2 class="font-heading font-bold text-sm tracking-tight text-brand-charcoal">{{ store.currentUser.value.full_name }}</h2>
+              <h2 class="font-heading font-bold text-sm tracking-tight text-brand-charcoal">{{ store.currentUser.value?.full_name || 'Endure Member' }}</h2>
               <span class="bg-brand-accent/20 text-brand-accent text-[10px] font-bold px-1.5 py-0.5 rounded uppercase">
-                PWA Client
+                {{ store.isDemoAccount.value ? 'Demo' : 'Online PT' }}
               </span>
             </div>
             <p class="text-xs text-brand-charcoal/65 truncate max-w-[170px]">

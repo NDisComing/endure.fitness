@@ -25,28 +25,34 @@ const scannedImageUrl = ref('')
 const scannedMealType = ref<'Breakfast' | 'Lunch' | 'Dinner' | 'Snack'>('Lunch')
 const initialParsedItems = ref<any[]>([])
 const aiCoachTip = ref('')
+const scanError = ref('')
 
 const handlePhotoCaptured = async (payload: { imageBase64: string; mealType: 'Breakfast' | 'Lunch' | 'Dinner' | 'Snack' }) => {
   scannedImageUrl.value = payload.imageBase64
   scannedMealType.value = payload.mealType
   showCamera.value = false
+  scanError.value = ''
 
   try {
     const res: any = await $fetch('/api/ai/scan-food', {
       method: 'POST',
       body: {
         imageBase64: payload.imageBase64,
-        mealType: payload.mealType
+        mealType: payload.mealType,
+        allowFallback: store.isDemoAccount.value
       }
     })
 
-    if (res?.data) {
+    if (res?.success && res?.data) {
       initialParsedItems.value = res.data.items || []
       aiCoachTip.value = res.data.coachTip || ''
       showReview.value = true
+    } else {
+      scanError.value = res?.error || 'Could not analyze meal photo. Please try again.'
     }
   } catch (err) {
     console.error('Food scanning error:', err)
+    scanError.value = 'Could not analyze meal photo right now. Please try again.'
   }
 }
 
@@ -82,6 +88,10 @@ const getMealsByCategory = (category: string) => {
     </div>
 
     <!-- Daily Caloric Summary Banner -->
+    <div v-if="scanError" class="p-3 bg-red-50 border border-red-300 text-red-800 rounded-2xl text-xs font-medium">
+      {{ scanError }}
+    </div>
+
     <div class="bg-brand-gray border border-brand-charcoal/10 rounded-2xl p-4 flex items-center justify-between gap-4 shadow-sm">
       <div>
         <p class="text-[10px] uppercase font-bold text-brand-charcoal/60">Total Consumed Today</p>

@@ -2,7 +2,7 @@ export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig()
   const body = await readBody(event)
 
-  const { imageBase64, mealType = 'Lunch' } = body || {}
+  const { imageBase64, mealType = 'Lunch', allowFallback = false } = body || {}
 
   const apiKey = config.geminiApiKey || process.env.GEMINI_API_KEY
   const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash'
@@ -77,11 +77,19 @@ Return a STRICT valid JSON object with NO markdown formatting, NO backticks, ONL
         }
       }
     } catch (err) {
-      console.warn('Gemini API call encountered error, engaging fallback simulator:', err)
+      console.warn('Gemini API call encountered error:', err)
     }
   }
 
-  // Realistic fallback nutrition response (when API key is not configured or in offline test)
+  // Only demo test accounts (client.test@email.com / coach.test@email.com) use mock meal presets
+  if (!allowFallback) {
+    return {
+      success: false,
+      error: 'Unable to analyze this meal photo right now. Please try again with a clearer photo.'
+    }
+  }
+
+  // Realistic fallback nutrition response (demo accounts only)
   const mockPresets = [
     {
       mealType: mealType || 'Lunch',
