@@ -1,20 +1,360 @@
 import { ref, computed } from 'vue'
 
+export type HealthClearanceStatus = 'not_submitted' | 'pending' | 'review_required' | 'cleared'
+export type CoachingDuration = '3 Months' | '6 Months' | '12 Months'
+export type ClientLifecycleStatus = 'Active' | 'Paused' | 'Completed'
+export type PaymentStatus = 'Paid' | 'Outstanding'
+export type TrackerStatus = 'Completed' | 'Pending'
+
+export interface ProgramPhase {
+  phaseNumber: number
+  title: string
+  periodLabel: string
+  startWeek: number
+  endWeek: number
+  goal: string
+  focusPoints: string[]
+}
+
+export interface ProgramTemplate {
+  duration: CoachingDuration
+  totalWeeks: number
+  summary: string
+  phases: ProgramPhase[]
+}
+
+export const PROGRAM_TEMPLATES: Record<CoachingDuration, ProgramTemplate> = {
+  '3 Months': {
+    duration: '3 Months',
+    totalWeeks: 12,
+    summary: 'Habit building, initial fat loss & body recomposition',
+    phases: [
+      {
+        phaseNumber: 1,
+        title: 'Phase 1 — Foundation',
+        periodLabel: 'Week 1–4',
+        startWeek: 1,
+        endWeek: 4,
+        goal: 'Build sustainable nutrition and exercise habits.',
+        focusPoints: [
+          'Initial Assessment & Baseline Data',
+          'Establish Calories, Protein & Nutrition Targets',
+          'Introduce Strength Training & Form',
+          'Establish Daily Step Target & Weekly Check-ins'
+        ]
+      },
+      {
+        phaseNumber: 2,
+        title: 'Phase 2 — Fat Loss & Progression',
+        periodLabel: 'Week 5–8',
+        startWeek: 5,
+        endWeek: 8,
+        goal: 'Optimise training & nutrition based on real progress.',
+        focusPoints: [
+          'Review Weight Trends & Nutrition Adherence',
+          'Progressive Overload in Strength Training',
+          'Adjust Calories Only If Justified',
+          'Review Cardio, Daily Steps & Month 1 Assessment'
+        ]
+      },
+      {
+        phaseNumber: 3,
+        title: 'Phase 3 — Optimisation',
+        periodLabel: 'Week 9–12',
+        startWeek: 9,
+        endWeek: 12,
+        goal: 'Consolidate results and plan the next 12 weeks.',
+        focusPoints: [
+          'Review Overall Progress & Improve Performance',
+          'Address Remaining Weaknesses',
+          'Reassess Nutrition & Final Body Assessment',
+          'Map Out Next 12-Week Phase'
+        ]
+      }
+    ]
+  },
+  '6 Months': {
+    duration: '6 Months',
+    totalWeeks: 24,
+    summary: 'Medium-to-long-term fat loss, fitness & lifestyle upgrade',
+    phases: [
+      {
+        phaseNumber: 1,
+        title: 'Month 1 — Foundation',
+        periodLabel: 'Week 1–4',
+        startWeek: 1,
+        endWeek: 4,
+        goal: 'Assessment, eating habits, training fundamentals & daily steps.',
+        focusPoints: ['Baseline Assessment', 'Nutrition Habit Setup', 'Movement Foundation', 'Daily Activity Baseline']
+      },
+      {
+        phaseNumber: 2,
+        title: 'Month 2 — Fat Loss Development',
+        periodLabel: 'Week 5–8',
+        startWeek: 5,
+        endWeek: 8,
+        goal: 'Establish a sustainable calorie deficit & consistent routine.',
+        focusPoints: ['Personalised Calorie Deficit', 'Consistent Weekly Training', 'Protein & Portion Consistency']
+      },
+      {
+        phaseNumber: 3,
+        title: 'Month 3 — Progress Review',
+        periodLabel: 'Week 9–12',
+        startWeek: 9,
+        endWeek: 12,
+        goal: 'Evaluate 90-day body changes, strength, measurements & adherence.',
+        focusPoints: ['3-Month Body & Measurement Review', 'Strength Benchmarks', 'Adherence & Recovery Audit']
+      },
+      {
+        phaseNumber: 4,
+        title: 'Month 4 — Progressive Training',
+        periodLabel: 'Week 13–16',
+        startWeek: 13,
+        endWeek: 16,
+        goal: 'Optimise training intensity, volume & daily activity.',
+        focusPoints: ['Progressive Overload Upgrade', 'Volume & Intensity Tuning', 'Step & Cardio Optimisation']
+      },
+      {
+        phaseNumber: 5,
+        title: 'Month 5 — Body Composition',
+        periodLabel: 'Week 17–20',
+        startWeek: 17,
+        endWeek: 20,
+        goal: 'Refine body composition while preserving lean muscle & stamina.',
+        focusPoints: ['Muscle Retention Focus', 'Conditioning & Performance', 'Fine-Tuned Macro Targets']
+      },
+      {
+        phaseNumber: 6,
+        title: 'Month 6 — Maintenance & Evaluation',
+        periodLabel: 'Week 21–24',
+        startWeek: 21,
+        endWeek: 24,
+        goal: 'Reassess data, build eating autonomy & lock in maintenance.',
+        focusPoints: ['6-Month Final Assessment', 'Autonomous Nutrition Habits', 'Long-Term Maintenance Plan']
+      }
+    ]
+  },
+  '12 Months': {
+    duration: '12 Months',
+    totalWeeks: 52,
+    summary: 'Full-year transformation, recomp & sustainable maintenance',
+    phases: [
+      {
+        phaseNumber: 1,
+        title: 'Phase 1 — Foundation & Fat Loss',
+        periodLabel: 'Month 1–3 (Wk 1–12)',
+        startWeek: 1,
+        endWeek: 12,
+        goal: 'Build core habits and initiate steady fat loss.',
+        focusPoints: ['Initial Assessment & Habits', 'Foundational Strength', 'Sustainable Deficit & Steps']
+      },
+      {
+        phaseNumber: 2,
+        title: 'Phase 2 — Progressive Fat Loss',
+        periodLabel: 'Month 4–6 (Wk 13–24)',
+        startWeek: 13,
+        endWeek: 24,
+        goal: 'Continue fat loss with planned adjustments & recovery checks.',
+        focusPoints: ['Progressive Overload', 'Diet Break / Refeed If Needed', '6-Month Comprehensive Review']
+      },
+      {
+        phaseNumber: 3,
+        title: 'Phase 3 — Body Recomposition & Strength',
+        periodLabel: 'Month 7–9 (Wk 25–39)',
+        startWeek: 25,
+        endWeek: 39,
+        goal: 'Shift from pure deficit toward lean muscle & strength gains.',
+        focusPoints: ['Maintenance / Slight Surplus Transition', 'Hypertrophy & Strength Progression', 'Performance Milestones']
+      },
+      {
+        phaseNumber: 4,
+        title: 'Phase 4 — Maintenance & Long-Term Lifestyle',
+        periodLabel: 'Month 10–12 (Wk 40–52)',
+        startWeek: 40,
+        endWeek: 52,
+        goal: 'Sustain results effortlessly for life without permanent dieting.',
+        focusPoints: ['Maintenance Calories Mastery', 'Flexible Lifestyle Nutrition', 'Annual Review & Next Year Plan']
+      }
+    ]
+  }
+}
+
 export interface Profile {
   id: string
+  client_code?: string
   full_name: string
   role: 'coach' | 'client'
   coach_id?: string
   phone_number?: string
+  coaching_duration?: CoachingDuration
+  program_start_date?: string
+  program_end_date?: string
+  health_status?: HealthClearanceStatus
+  client_status?: ClientLifecycleStatus
+  payment_status?: PaymentStatus
+  weekly_checkin_status?: TrackerStatus
+  monthly_review_status?: TrackerStatus
   target_calories: number
   target_protein: number
   target_carbs: number
   target_fat: number
+  target_daily_steps?: number
+  weekly_training_schedule?: string
   injuries_notes?: string
   avatar_url?: string
   membership_tier?: string
   adherence_rate?: number
   created_at?: string
+}
+
+export interface ClientAssessment {
+  client_id: string
+  submitted_at: string
+  personal: {
+    full_name: string
+    gender: string
+    dob: string
+    age: number | null
+    height_cm: number | null
+    weight_kg: number | null
+    email: string
+    phone: string
+    occupation: string
+    working_schedule: string
+    nationality: string
+    preferred_language: string
+    referral_source: string
+    waist_cm: number | null
+    hip_cm: number | null
+    body_fat_pct: number | null
+    skeletal_muscle_kg: number | null
+    visceral_fat_level: number | null
+    has_inbody: 'Yes' | 'No'
+  }
+  lifestyle: {
+    wake_time: string
+    bed_time: string
+    sleep_hours: string
+    activity_level: string
+    sitting_hours: string
+    walks_regularly: 'Yes' | 'No'
+    daily_steps: string
+    uses_tracker: 'Yes' | 'No'
+    stress_level: number
+    energy_level: number
+    travel_frequency: string
+    challenges: string[]
+  }
+  nutrition: {
+    meals_per_day: string
+    eats_breakfast: 'Yes' | 'No' | 'Sometimes'
+    first_meal_time: string
+    eat_out_frequency: string
+    fast_food_frequency: string
+    sugary_drinks_frequency: string
+    water_intake: string
+    tracks_calories: 'Yes' | 'No'
+    tracks_protein: 'Yes' | 'No'
+    food_allergies: string
+    food_intolerances: string
+    dietary_patterns: string[]
+    supplements: string
+    challenges: string[]
+    food_record_breakfast: string
+    food_record_lunch: string
+    food_record_dinner: string
+    food_record_snacks: string
+    food_record_drinks: string
+  }
+  fitness: {
+    exercised_before: 'Yes' | 'No'
+    exercise_duration_history: string
+    current_exercise_types: string[]
+    current_days_per_week: string
+    current_session_length: string
+    does_strength: 'Yes' | 'No'
+    does_cardio: 'Yes' | 'No'
+    has_gym_access: 'Yes' | 'No'
+    available_equipment: string[]
+    realistic_days_per_week: string
+    realistic_time_per_workout: string
+    enjoyed_exercises: string[]
+    disliked_exercises: string
+    consistency_barriers: string[]
+  }
+  sleep_recovery: {
+    sleep_hours: string
+    sleep_quality: number
+    wakes_at_night: 'Yes' | 'No'
+    feels_refreshed: 'Yes' | 'No' | 'Sometimes'
+    tired_frequency: string
+    stress_frequency: number
+    has_rest_days: 'Yes' | 'No'
+    rest_days_per_week: string
+    recovery_time: string
+    frequent_soreness: 'Yes' | 'No'
+    recovery_challenges: string[]
+  }
+  health_and_goals: {
+    medical_conditions: 'Yes' | 'No'
+    heart_history: 'Yes' | 'No'
+    blood_pressure: 'Yes' | 'No'
+    diabetes: 'Yes' | 'No'
+    asthma: 'Yes' | 'No'
+    chest_pain_dizziness: 'Yes' | 'No'
+    injuries_chronic_pain: 'Yes' | 'No'
+    recent_surgery_12m: 'Yes' | 'No'
+    prescribed_medication: 'Yes' | 'No'
+    doctor_limit_exercise: 'Yes' | 'No'
+    pregnant_postpartum: 'Yes' | 'No' | 'Not applicable'
+    health_notes: string
+    primary_goal: string
+    target_weight_kg: number | null
+    desired_body_fat_pct: number | null
+    goal_why: string
+    tried_losing_weight_before: 'Yes' | 'No'
+    previous_methods: string
+    previous_challenges: string
+    preferred_duration: '3 Months' | '6 Months' | '12 Months'
+    commitment_level: number
+    realistic_dedication: string
+    expected_support: string[]
+    additional_notes: string
+  }
+  has_health_flags: boolean
+}
+
+export interface HealthScreening {
+  client_id: string
+  submitted_at: string
+  parq_answers: {
+    q1_heart_or_bp: 'Yes' | 'No'
+    q2_chest_pain: 'Yes' | 'No'
+    q3_dizziness_balance: 'Yes' | 'No'
+    q4_other_chronic_condition: 'Yes' | 'No'
+    q5_prescribed_meds: 'Yes' | 'No'
+    q6_bone_joint_problem: 'Yes' | 'No'
+    q7_doctor_supervised_only: 'Yes' | 'No'
+  }
+  parq_flagged: boolean
+  health_details: string
+  acknowledgements: {
+    info_accurate: boolean
+    notify_changes: boolean
+    not_medical_treatment: boolean
+    stop_if_symptoms: boolean
+    remote_coaching_limits: boolean
+    accurate_progress_reporting: boolean
+  }
+  consents: {
+    coaching_data: boolean
+    health_records: boolean
+    private_progress_photos: boolean
+    marketing_photos_optional: boolean
+  }
+  clearance_status: HealthClearanceStatus
+  coach_review_notes?: string
+  reviewed_at?: string
 }
 
 export interface MealItem {
@@ -88,6 +428,99 @@ export interface MetricEntry {
   notes?: string
 }
 
+export interface WeeklyCheckin {
+  id: string
+  client_id: string
+  client_name: string
+  client_code?: string
+  week_number: number
+  current_weight_kg: number
+  workouts_completed: string
+  nutrition_days_followed: string
+  avg_daily_steps: number
+  avg_sleep_hours: string
+  daily_water_intake: string
+  energy_level: number
+  hunger_level: number
+  workout_performance: number
+  nutrition_consistency: number
+  experienced_pain: 'Yes' | 'No'
+  pain_details?: string
+  biggest_challenge: string
+  what_went_well: string
+  improve_next_week: string
+  help_needed: string
+  progress_photo_url?: string
+  meal_photo_url?: string
+  workout_screenshot_url?: string
+  coach_reviewed: boolean
+  coach_issues_identified: string[]
+  coach_feedback?: string
+  coach_adjustment_decision?: 'Keep Plan As-Is' | 'Adjust Calories' | 'Adjust Steps / Cardio' | 'Modify Training'
+  coach_adjustment_notes?: string
+  reviewed_at?: string
+  submitted_at: string
+}
+
+export interface MonthlyAssessment {
+  id: string
+  client_id: string
+  client_name: string
+  client_code?: string
+  checkpoint_label: string
+  weight_kg: number
+  body_fat_pct?: number | null
+  skeletal_muscle_kg?: number | null
+  waist_cm?: number | null
+  hip_cm?: number | null
+  chest_cm?: number | null
+  thigh_cm?: number | null
+  arm_cm?: number | null
+  photo_front_url?: string
+  photo_side_url?: string
+  photo_back_url?: string
+  feel_stronger: 'Yes' | 'Somewhat' | 'No'
+  stamina_improved: 'Yes' | 'Somewhat' | 'No'
+  nutrition_more_consistent: 'Yes' | 'Somewhat' | 'No'
+  sleep_improved: 'Yes' | 'Somewhat' | 'No'
+  more_energetic: 'Yes' | 'Somewhat' | 'No'
+  program_manageable: 'Yes' | 'Somewhat' | 'No'
+  biggest_achievement: string
+  improve_next_month: string
+  // Coach's Monthly Review & Report
+  coach_reviewed: boolean
+  starting_weight_kg?: number
+  starting_waist_cm?: number
+  workouts_completed_summary?: string
+  nutrition_adherence_summary?: string
+  avg_daily_steps_summary?: number
+  strength_progress_summary?: string
+  sleep_feedback?: string
+  coach_monthly_feedback?: string
+  next_month_focus?: string
+  reviewed_at?: string
+  submitted_at: string
+}
+
+export interface ProgramReview {
+  id: string
+  client_id: string
+  client_name: string
+  client_code?: string
+  completed_package: CoachingDuration
+  satisfaction_score: number
+  met_expectations: string
+  improvements_noticed: string[]
+  liked_most: string
+  could_improve: string
+  next_fitness_goal: string
+  continue_interest: string
+  would_recommend: string
+  allow_public_testimonial: boolean
+  renewal_processed: boolean
+  submitted_at: string
+}
+
 // Initial Mock Seed Data
 const initialCoach: Profile = {
   id: 'coach-1',
@@ -105,45 +538,78 @@ const initialCoach: Profile = {
 const initialClients: Profile[] = [
   {
     id: 'client-1',
+    client_code: 'EF-001',
     full_name: 'Alex Johnson',
     role: 'client',
     coach_id: 'coach-1',
-    phone_number: '+1 (555) 234-5678',
+    phone_number: '+60 12-234 5678',
     target_calories: 2200,
     target_protein: 160,
     target_carbs: 230,
     target_fat: 65,
-    membership_tier: 'Hybrid Elite Coaching',
+    target_daily_steps: 8000,
+    weekly_training_schedule: '3 Days — Full Body',
+    coaching_duration: '3 Months',
+    program_start_date: '2026-12-01',
+    program_end_date: '2027-02-23',
+    health_status: 'not_submitted',
+    client_status: 'Active',
+    payment_status: 'Paid',
+    weekly_checkin_status: 'Pending',
+    monthly_review_status: 'Pending',
+    membership_tier: 'Online PT · 3 Months',
     adherence_rate: 94,
     avatar_url: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400&auto=format&fit=crop&q=80',
     injuries_notes: 'Mild right shoulder impingement; keep bench grip shoulder-width.'
   },
   {
     id: 'client-2',
+    client_code: 'EF-002',
     full_name: 'Sarah Miller',
     role: 'client',
     coach_id: 'coach-1',
-    phone_number: '+1 (555) 345-6789',
+    phone_number: '+60 17-345 6789',
     target_calories: 1850,
     target_protein: 140,
     target_carbs: 180,
     target_fat: 55,
-    membership_tier: '1-on-1 Gym Mastery',
+    target_daily_steps: 9000,
+    weekly_training_schedule: '4 Days — Upper / Lower',
+    coaching_duration: '6 Months',
+    program_start_date: '2026-10-15',
+    program_end_date: '2027-04-01',
+    health_status: 'review_required',
+    client_status: 'Active',
+    payment_status: 'Paid',
+    weekly_checkin_status: 'Completed',
+    monthly_review_status: 'Pending',
+    membership_tier: 'Online PT · 6 Months',
     adherence_rate: 89,
     avatar_url: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=400&auto=format&fit=crop&q=80',
     injuries_notes: 'Recovered ACL reconstruction (right knee). High knee volume monitored.'
   },
   {
     id: 'client-3',
+    client_code: 'EF-003',
     full_name: 'David Ramirez',
     role: 'client',
     coach_id: 'coach-1',
-    phone_number: '+1 (555) 456-7890',
+    phone_number: '+60 19-456 7890',
     target_calories: 2450,
     target_protein: 175,
     target_carbs: 270,
     target_fat: 72,
-    membership_tier: '12-Week Transformation',
+    target_daily_steps: 10000,
+    weekly_training_schedule: '5 Days — Individualised',
+    coaching_duration: '12 Months',
+    program_start_date: '2026-07-01',
+    program_end_date: '2027-06-30',
+    health_status: 'cleared',
+    client_status: 'Active',
+    payment_status: 'Outstanding',
+    weekly_checkin_status: 'Completed',
+    monthly_review_status: 'Completed',
+    membership_tier: 'Online PT · 12 Months',
     adherence_rate: 82,
     avatar_url: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=400&auto=format&fit=crop&q=80',
     injuries_notes: 'Tight hip flexors, needs 10m dynamic stretch warmup before squats.'
@@ -213,6 +679,176 @@ const currentRole = ref<'client' | 'coach'>('client')
 const activeClientId = ref<string>('client-1')
 const clientsList = ref<Profile[]>(initialClients)
 const exercisesList = ref<Exercise[]>(initialExercises)
+
+// Stage 1: Assessments & Health Screenings (persisted to localStorage on client)
+const STORAGE_ASSESSMENTS_KEY = 'endure_stage1_assessments_v1'
+const STORAGE_SCREENINGS_KEY = 'endure_stage1_screenings_v1'
+const STORAGE_CLIENTS_KEY = 'endure_stage2_clients_v1'
+const STORAGE_CHECKINS_KEY = 'endure_stage3_checkins_v1'
+const STORAGE_MONTHLY_KEY = 'endure_stage4_monthly_v1'
+const STORAGE_REVIEWS_KEY = 'endure_stage5_reviews_v1'
+
+const loadFromStorage = <T>(key: string, fallback: T): T => {
+  if (typeof window === 'undefined') return fallback
+  try {
+    const raw = localStorage.getItem(key)
+    return raw ? JSON.parse(raw) : fallback
+  } catch {
+    return fallback
+  }
+}
+
+const persistClients = () => {
+  if (typeof window !== 'undefined') {
+    localStorage.setItem(STORAGE_CLIENTS_KEY, JSON.stringify(clientsList.value))
+  }
+}
+
+const savedClients = loadFromStorage<Profile[] | null>(STORAGE_CLIENTS_KEY, null)
+if (savedClients && savedClients.length > 0) {
+  clientsList.value = savedClients
+}
+
+const assessmentsMap = ref<Record<string, ClientAssessment>>(
+  loadFromStorage<Record<string, ClientAssessment>>(STORAGE_ASSESSMENTS_KEY, {})
+)
+const healthScreeningsMap = ref<Record<string, HealthScreening>>(
+  loadFromStorage<Record<string, HealthScreening>>(STORAGE_SCREENINGS_KEY, {})
+)
+
+// Sync stored health statuses onto initial clients if already submitted locally
+if (typeof window !== 'undefined') {
+  for (const client of clientsList.value) {
+    const savedScreening = healthScreeningsMap.value[client.id]
+    if (savedScreening) {
+      client.health_status = savedScreening.clearance_status
+    }
+    const savedAssessment = assessmentsMap.value[client.id]
+    if (savedAssessment?.health_and_goals?.preferred_duration) {
+      client.coaching_duration = savedAssessment.health_and_goals.preferred_duration
+    }
+  }
+}
+
+// Stage 3: Weekly Check-ins (persisted to localStorage)
+const initialWeeklyCheckins: WeeklyCheckin[] = [
+  {
+    id: 'chk-seed-1',
+    client_id: 'client-2',
+    client_name: 'Sarah Miller',
+    client_code: 'EF-002',
+    week_number: 9,
+    current_weight_kg: 64.2,
+    workouts_completed: '4 workouts',
+    nutrition_days_followed: '6 days',
+    avg_daily_steps: 9400,
+    avg_sleep_hours: '7–8 hours',
+    daily_water_intake: '2.0 – 3.0 L',
+    energy_level: 8,
+    hunger_level: 5,
+    workout_performance: 8,
+    nutrition_consistency: 9,
+    experienced_pain: 'No',
+    biggest_challenge: 'Late dinner with colleagues on Friday night.',
+    what_went_well: 'Hit all 4 Upper/Lower sessions and protein floor every day.',
+    improve_next_week: 'Prep Sunday lunch boxes earlier.',
+    help_needed: 'Can we add one more glute accessory next week?',
+    coach_reviewed: false,
+    coach_issues_identified: [],
+    submitted_at: new Date(Date.now() - 8 * 3600 * 1000).toISOString()
+  }
+]
+
+const weeklyCheckinsList = ref<WeeklyCheckin[]>(
+  loadFromStorage<WeeklyCheckin[]>(STORAGE_CHECKINS_KEY, initialWeeklyCheckins)
+)
+
+const persistCheckins = () => {
+  if (typeof window !== 'undefined') {
+    localStorage.setItem(STORAGE_CHECKINS_KEY, JSON.stringify(weeklyCheckinsList.value))
+  }
+}
+
+// Stage 4: Monthly Progress Assessments & Reports (persisted to localStorage)
+const initialMonthlyAssessments: MonthlyAssessment[] = [
+  {
+    id: 'mth-seed-1',
+    client_id: 'client-1',
+    client_name: 'Alex Johnson',
+    client_code: 'EF-001',
+    checkpoint_label: 'Week 4 Review',
+    weight_kg: 84.1,
+    body_fat_pct: 16.5,
+    skeletal_muscle_kg: 38.4,
+    waist_cm: 85,
+    hip_cm: 98,
+    chest_cm: 102,
+    thigh_cm: 57,
+    arm_cm: 35.5,
+    feel_stronger: 'Yes',
+    stamina_improved: 'Yes',
+    nutrition_more_consistent: 'Yes',
+    sleep_improved: 'Somewhat',
+    more_energetic: 'Yes',
+    program_manageable: 'Yes',
+    biggest_achievement: 'Down 2.3 kg and 3 cm off my waist while increasing incline press weight.',
+    improve_next_month: 'Get to bed before 11pm on weekdays to improve sleep recovery.',
+    coach_reviewed: true,
+    starting_weight_kg: 86.4,
+    starting_waist_cm: 88,
+    workouts_completed_summary: '11 / 12',
+    nutrition_adherence_summary: 'Improving (88%)',
+    avg_daily_steps_summary: 8450,
+    strength_progress_summary: 'Improving (+4kg on Incline DB Press)',
+    sleep_feedback: 'Needs more attention (avg 6.2h)',
+    coach_monthly_feedback: 'Strong first 4 weeks! Training consistency is great and waist dropped 3 cm. Let us tighten weekday bedtime before considering any calorie drop.',
+    next_month_focus: 'Maintain consistency, hit 7+ hours sleep, and review calorie targets at Week 6.',
+    reviewed_at: new Date(Date.now() - 48 * 3600 * 1000).toISOString(),
+    submitted_at: new Date(Date.now() - 72 * 3600 * 1000).toISOString()
+  }
+]
+
+const monthlyAssessmentsList = ref<MonthlyAssessment[]>(
+  loadFromStorage<MonthlyAssessment[]>(STORAGE_MONTHLY_KEY, initialMonthlyAssessments)
+)
+
+const persistMonthly = () => {
+  if (typeof window !== 'undefined') {
+    localStorage.setItem(STORAGE_MONTHLY_KEY, JSON.stringify(monthlyAssessmentsList.value))
+  }
+}
+
+// Stage 5: Program Completion Reviews & Renewals (persisted to localStorage)
+const initialProgramReviews: ProgramReview[] = [
+  {
+    id: 'rev-seed-1',
+    client_id: 'client-3',
+    client_name: 'David Ramirez',
+    client_code: 'EF-003',
+    completed_package: '3 Months',
+    satisfaction_score: 9,
+    met_expectations: 'Exceeded Expectations',
+    improvements_noticed: ['Fat Loss', 'Stronger Lifts', 'More Consistent Eating', 'Higher Daily Energy'],
+    liked_most: 'Weekly Sunday check-ins and honest feedback without crash dieting.',
+    could_improve: 'More quick high-protein hawker meal ideas.',
+    next_fitness_goal: 'Body Recomposition & Strength',
+    continue_interest: 'Yes — 6 Months',
+    would_recommend: 'Definitely Yes',
+    allow_public_testimonial: true,
+    renewal_processed: false,
+    submitted_at: new Date(Date.now() - 24 * 3600 * 1000).toISOString()
+  }
+]
+
+const programReviewsList = ref<ProgramReview[]>(
+  loadFromStorage<ProgramReview[]>(STORAGE_REVIEWS_KEY, initialProgramReviews)
+)
+
+const persistReviews = () => {
+  if (typeof window !== 'undefined') {
+    localStorage.setItem(STORAGE_REVIEWS_KEY, JSON.stringify(programReviewsList.value))
+  }
+}
 
 // Bookings
 const bookingsList = ref<Booking[]>([
@@ -507,11 +1143,101 @@ export const useEndureStore = () => {
     }
   }
 
-  // Update client targets from PT CRM
+  // Update client targets & program settings from Master Dashboard
   const updateClientTargets = (clientId: string, targets: Partial<Profile>) => {
     const client = clientsList.value.find(c => c.id === clientId)
     if (client) {
       Object.assign(client, targets)
+      if (targets.coaching_duration) {
+        client.membership_tier = `Online PT · ${targets.coaching_duration}`
+      }
+      persistClients()
+    }
+  }
+
+  // Stage 2: Calculate end date from start date + coaching duration
+  const calculateProgramEndDate = (startDateStr: string, duration: CoachingDuration): string => {
+    const start = new Date(startDateStr)
+    if (isNaN(start.getTime())) return ''
+    const totalWeeks = PROGRAM_TEMPLATES[duration].totalWeeks
+    const end = new Date(start.getTime() + totalWeeks * 7 * 24 * 3600 * 1000)
+    return end.toISOString().split('T')[0]
+  }
+
+  // Stage 2: Add new client with unique Client ID (EF-00X)
+  const addNewClient = (payload: {
+    full_name: string
+    phone_number: string
+    coaching_duration: CoachingDuration
+    program_start_date: string
+    payment_status: PaymentStatus
+    target_calories: number
+    target_protein: number
+    target_carbs: number
+    target_fat: number
+    target_daily_steps: number
+    weekly_training_schedule: string
+    injuries_notes?: string
+  }) => {
+    const nextNum = clientsList.value.length + 1
+    const clientCode = `EF-${String(nextNum).padStart(3, '0')}`
+    const newClient: Profile = {
+      id: `client-${Date.now()}`,
+      client_code: clientCode,
+      full_name: payload.full_name.trim(),
+      role: 'client',
+      coach_id: 'coach-1',
+      phone_number: payload.phone_number.trim(),
+      coaching_duration: payload.coaching_duration,
+      program_start_date: payload.program_start_date,
+      program_end_date: calculateProgramEndDate(payload.program_start_date, payload.coaching_duration),
+      health_status: 'not_submitted',
+      client_status: 'Active',
+      payment_status: payload.payment_status,
+      weekly_checkin_status: 'Pending',
+      monthly_review_status: 'Pending',
+      target_calories: payload.target_calories,
+      target_protein: payload.target_protein,
+      target_carbs: payload.target_carbs,
+      target_fat: payload.target_fat,
+      target_daily_steps: payload.target_daily_steps,
+      weekly_training_schedule: payload.weekly_training_schedule,
+      membership_tier: `Online PT · ${payload.coaching_duration}`,
+      adherence_rate: 100,
+      injuries_notes: payload.injuries_notes || '',
+      created_at: new Date().toISOString()
+    }
+    clientsList.value.unshift(newClient)
+    persistClients()
+    return newClient
+  }
+
+  // Stage 2: Compute current week, active phase & progress % for any client
+  const getClientProgramProgress = (client?: Profile | null) => {
+    const duration: CoachingDuration = client?.coaching_duration || '3 Months'
+    const template = PROGRAM_TEMPLATES[duration]
+    const startStr = client?.program_start_date
+    let currentWeek = 1
+
+    if (startStr) {
+      const startMs = new Date(startStr).getTime()
+      const diffWeeks = Math.floor((Date.now() - startMs) / (7 * 24 * 3600 * 1000)) + 1
+      currentWeek = Math.min(template.totalWeeks, Math.max(1, diffWeeks))
+    }
+
+    const activePhase =
+      template.phases.find(p => currentWeek >= p.startWeek && currentWeek <= p.endWeek) ||
+      template.phases[0]
+
+    const percentComplete = Math.round((currentWeek / template.totalWeeks) * 100)
+
+    return {
+      duration,
+      template,
+      currentWeek,
+      totalWeeks: template.totalWeeks,
+      activePhase,
+      percentComplete
     }
   }
 
@@ -538,6 +1264,279 @@ export const useEndureStore = () => {
     return entry
   }
 
+  // Stage 1: Submit Initial Assessment (Form 01) + Health Screening & Consent (Form 02)
+  const submitStage1Onboarding = (
+    assessment: Omit<ClientAssessment, 'client_id' | 'submitted_at'>,
+    screening: Omit<HealthScreening, 'client_id' | 'submitted_at' | 'clearance_status'>
+  ) => {
+    const cid = activeClientId.value
+    const now = new Date().toISOString()
+
+    const requiresCoachReview = assessment.has_health_flags || screening.parq_flagged
+    const computedStatus: HealthClearanceStatus = requiresCoachReview ? 'review_required' : 'pending'
+
+    const savedAssessment: ClientAssessment = {
+      ...assessment,
+      client_id: cid,
+      submitted_at: now
+    }
+
+    const savedScreening: HealthScreening = {
+      ...screening,
+      client_id: cid,
+      submitted_at: now,
+      clearance_status: computedStatus
+    }
+
+    assessmentsMap.value[cid] = savedAssessment
+    healthScreeningsMap.value[cid] = savedScreening
+
+    const client = clientsList.value.find(c => c.id === cid)
+    if (client) {
+      client.health_status = computedStatus
+      client.coaching_duration = assessment.health_and_goals.preferred_duration
+      if (assessment.personal.full_name.trim()) {
+        client.full_name = assessment.personal.full_name.trim()
+      }
+      if (assessment.personal.phone.trim()) {
+        client.phone_number = assessment.personal.phone.trim()
+      }
+      if (screening.health_details.trim() || assessment.health_and_goals.health_notes.trim()) {
+        client.injuries_notes = [assessment.health_and_goals.health_notes, screening.health_details]
+          .filter(Boolean)
+          .join(' | ')
+      }
+    }
+
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(STORAGE_ASSESSMENTS_KEY, JSON.stringify(assessmentsMap.value))
+      localStorage.setItem(STORAGE_SCREENINGS_KEY, JSON.stringify(healthScreeningsMap.value))
+      persistClients()
+    }
+
+    return { assessment: savedAssessment, screening: savedScreening, status: computedStatus }
+  }
+
+  const updateClientHealthStatus = (
+    clientId: string,
+    status: HealthClearanceStatus,
+    coachReviewNotes?: string
+  ) => {
+    const client = clientsList.value.find(c => c.id === clientId)
+    if (client) {
+      client.health_status = status
+      persistClients()
+    }
+    const screening = healthScreeningsMap.value[clientId]
+    if (screening) {
+      screening.clearance_status = status
+      if (coachReviewNotes !== undefined) {
+        screening.coach_review_notes = coachReviewNotes
+      }
+      screening.reviewed_at = new Date().toISOString()
+      if (typeof window !== 'undefined') {
+        localStorage.setItem(STORAGE_SCREENINGS_KEY, JSON.stringify(healthScreeningsMap.value))
+      }
+    }
+  }
+
+  const activeClientAssessment = computed(() => assessmentsMap.value[activeClientId.value] || null)
+  const activeClientScreening = computed(() => healthScreeningsMap.value[activeClientId.value] || null)
+
+  // Stage 3: Weekly Check-in actions
+  const activeClientCheckins = computed(() => {
+    return weeklyCheckinsList.value
+      .filter(c => c.client_id === activeClientId.value)
+      .sort((a, b) => new Date(b.submitted_at).getTime() - new Date(a.submitted_at).getTime())
+  })
+
+  const pendingCheckinReviewsCount = computed(() => {
+    return weeklyCheckinsList.value.filter(c => !c.coach_reviewed).length
+  })
+
+  // Stage 4: Monthly Assessment & Report computed/actions
+  const activeClientMonthlyAssessments = computed(() => {
+    return monthlyAssessmentsList.value
+      .filter(m => m.client_id === activeClientId.value)
+      .sort((a, b) => new Date(b.submitted_at).getTime() - new Date(a.submitted_at).getTime())
+  })
+
+  const pendingMonthlyReviewsCount = computed(() => {
+    return monthlyAssessmentsList.value.filter(m => !m.coach_reviewed).length
+  })
+
+  const submitMonthlyAssessment = (
+    payload: Omit<
+      MonthlyAssessment,
+      'id' | 'client_id' | 'client_name' | 'client_code' | 'coach_reviewed' | 'submitted_at'
+    >
+  ) => {
+    const client = activeClient.value
+    const firstMetric = metricsHistory.value[0]
+    const assessment = assessmentsMap.value[client.id]
+
+    const newItem: MonthlyAssessment = {
+      ...payload,
+      id: `mth-${Date.now()}`,
+      client_id: client.id,
+      client_name: client.full_name,
+      client_code: client.client_code,
+      starting_weight_kg: payload.starting_weight_kg || assessment?.personal.weight_kg || firstMetric?.weight_kg || payload.weight_kg,
+      starting_waist_cm: payload.starting_waist_cm || assessment?.personal.waist_cm || undefined,
+      coach_reviewed: false,
+      submitted_at: new Date().toISOString()
+    }
+    monthlyAssessmentsList.value.unshift(newItem)
+    persistMonthly()
+
+    if (payload.weight_kg > 0) {
+      addMetricEntry(
+        payload.weight_kg,
+        payload.body_fat_pct || undefined,
+        `${payload.checkpoint_label} Monthly Assessment`
+      )
+    }
+    return newItem
+  }
+
+  const publishMonthlyReview = (
+    assessmentId: string,
+    review: {
+      starting_weight_kg?: number
+      starting_waist_cm?: number
+      workouts_completed_summary: string
+      nutrition_adherence_summary: string
+      avg_daily_steps_summary: number
+      strength_progress_summary: string
+      sleep_feedback: string
+      coach_monthly_feedback: string
+      next_month_focus: string
+    }
+  ) => {
+    const item = monthlyAssessmentsList.value.find(m => m.id === assessmentId)
+    if (!item) return null
+    item.coach_reviewed = true
+    if (review.starting_weight_kg !== undefined) item.starting_weight_kg = review.starting_weight_kg
+    if (review.starting_waist_cm !== undefined) item.starting_waist_cm = review.starting_waist_cm
+    item.workouts_completed_summary = review.workouts_completed_summary
+    item.nutrition_adherence_summary = review.nutrition_adherence_summary
+    item.avg_daily_steps_summary = review.avg_daily_steps_summary
+    item.strength_progress_summary = review.strength_progress_summary
+    item.sleep_feedback = review.sleep_feedback
+    item.coach_monthly_feedback = review.coach_monthly_feedback
+    item.next_month_focus = review.next_month_focus
+    item.reviewed_at = new Date().toISOString()
+    persistMonthly()
+
+    updateClientTargets(item.client_id, { monthly_review_status: 'Completed' })
+    return item
+  }
+
+  // Stage 5: Program Completion Reviews & 1-Click Renewal
+  const activeClientReviews = computed(() => {
+    return programReviewsList.value
+      .filter(r => r.client_id === activeClientId.value)
+      .sort((a, b) => new Date(b.submitted_at).getTime() - new Date(a.submitted_at).getTime())
+  })
+
+  const pendingRenewalsCount = computed(() => {
+    return programReviewsList.value.filter(
+      r => !r.renewal_processed && r.continue_interest.startsWith('Yes')
+    ).length
+  })
+
+  const submitProgramReview = (
+    payload: Omit<ProgramReview, 'id' | 'client_id' | 'client_name' | 'client_code' | 'renewal_processed' | 'submitted_at'>
+  ) => {
+    const client = activeClient.value
+    const review: ProgramReview = {
+      ...payload,
+      id: `rev-${Date.now()}`,
+      client_id: client.id,
+      client_name: client.full_name,
+      client_code: client.client_code,
+      renewal_processed: false,
+      submitted_at: new Date().toISOString()
+    }
+    programReviewsList.value.unshift(review)
+    persistReviews()
+    return review
+  }
+
+  const processClientRenewal = (reviewId: string, nextDuration: CoachingDuration) => {
+    const review = programReviewsList.value.find(r => r.id === reviewId)
+    if (!review) return null
+    const today = new Date().toISOString().split('T')[0]
+    const nextEnd = calculateProgramEndDate(today, nextDuration)
+
+    updateClientTargets(review.client_id, {
+      coaching_duration: nextDuration,
+      program_start_date: today,
+      program_end_date: nextEnd,
+      client_status: 'Active',
+      payment_status: 'Paid',
+      weekly_checkin_status: 'Pending',
+      monthly_review_status: 'Pending'
+    })
+
+    review.renewal_processed = true
+    persistReviews()
+    return review
+  }
+
+  const submitWeeklyCheckin = (
+    payload: Omit<
+      WeeklyCheckin,
+      'id' | 'client_id' | 'client_name' | 'client_code' | 'coach_reviewed' | 'coach_issues_identified' | 'submitted_at'
+    >
+  ) => {
+    const client = activeClient.value
+    const newCheckin: WeeklyCheckin = {
+      ...payload,
+      id: `chk-${Date.now()}`,
+      client_id: client.id,
+      client_name: client.full_name,
+      client_code: client.client_code,
+      coach_reviewed: false,
+      coach_issues_identified: [],
+      submitted_at: new Date().toISOString()
+    }
+    weeklyCheckinsList.value.unshift(newCheckin)
+    persistCheckins()
+
+    // Sync Master Dashboard status + weight metrics history
+    updateClientTargets(client.id, { weekly_checkin_status: 'Completed' })
+    if (payload.current_weight_kg > 0) {
+      addMetricEntry(
+        payload.current_weight_kg,
+        undefined,
+        `Week ${payload.week_number} Check-in (${payload.workouts_completed}, ${payload.avg_daily_steps} steps)`
+      )
+    }
+    return newCheckin
+  }
+
+  const reviewWeeklyCheckin = (
+    checkinId: string,
+    review: {
+      issues: string[]
+      feedback: string
+      decision: 'Keep Plan As-Is' | 'Adjust Calories' | 'Adjust Steps / Cardio' | 'Modify Training'
+      adjustmentNotes?: string
+    }
+  ) => {
+    const item = weeklyCheckinsList.value.find(c => c.id === checkinId)
+    if (!item) return null
+    item.coach_reviewed = true
+    item.coach_issues_identified = review.issues
+    item.coach_feedback = review.feedback
+    item.coach_adjustment_decision = review.decision
+    item.coach_adjustment_notes = review.adjustmentNotes || ''
+    item.reviewed_at = new Date().toISOString()
+    persistCheckins()
+    return item
+  }
+
   return {
     // State
     currentRole,
@@ -555,6 +1554,19 @@ export const useEndureStore = () => {
     exercisesList,
     workoutLogs,
     metricsHistory,
+    assessmentsMap,
+    healthScreeningsMap,
+    activeClientAssessment,
+    activeClientScreening,
+    weeklyCheckinsList,
+    activeClientCheckins,
+    pendingCheckinReviewsCount,
+    monthlyAssessmentsList,
+    activeClientMonthlyAssessments,
+    pendingMonthlyReviewsCount,
+    programReviewsList,
+    activeClientReviews,
+    pendingRenewalsCount,
 
     // Actions
     switchRole,
@@ -568,7 +1580,18 @@ export const useEndureStore = () => {
     canCancelOrReschedule,
     toggleSetComplete,
     updateClientTargets,
+    calculateProgramEndDate,
+    addNewClient,
+    getClientProgramProgress,
     addExercise,
-    addMetricEntry
+    addMetricEntry,
+    submitStage1Onboarding,
+    updateClientHealthStatus,
+    submitWeeklyCheckin,
+    reviewWeeklyCheckin,
+    submitMonthlyAssessment,
+    publishMonthlyReview,
+    submitProgramReview,
+    processClientRenewal
   }
 }

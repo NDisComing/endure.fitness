@@ -10,6 +10,7 @@
     "postinstall": "nuxt prepare"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.1",
     "gsap": "^3.12.5",
     "lenis": "^1.1.0",
     "nuxt": "^3.11.2",

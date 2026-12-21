@@ -1,19 +1,25 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 import { useEndureStore } from '~/composables/useEndureStore'
+import { useAuth } from '~/composables/useAuth'
 
 const route = useRoute()
 const router = useRouter()
 const store = useEndureStore()
+const auth = useAuth()
 
 const isSidebarOpen = ref(false)
 
-const coachNav = [
-  { name: 'Client CRM', path: '/coach', icon: 'ph:users-three-fill', badge: store.clientsList.value.length },
+const coachNav = computed(() => [
+  { name: 'Master Dashboard', path: '/coach', icon: 'ph:users-three-fill', badge: store.clientsList.value.length },
+  { name: 'Weekly Check-ins', path: '/coach/checkins', icon: 'ph:clipboard-text-fill', badge: store.pendingCheckinReviewsCount.value || undefined },
+  { name: 'Monthly Reports', path: '/coach/reports', icon: 'ph:chart-bar-fill', badge: store.pendingMonthlyReviewsCount.value || undefined },
+  { name: 'Reviews & Renewals', path: '/coach/reviews', icon: 'ph:star-fill', badge: store.pendingRenewalsCount.value || undefined },
   { name: 'Daily Nutrition Stream', path: '/coach/meals', icon: 'ph:camera-fill', badge: 'Live' },
   { name: 'Schedule & Slots', path: '/coach/schedule', icon: 'ph:calendar-check-fill', badge: store.coachUpcomingSessions.value.length },
-  { name: 'Exercise & Routine CMS', path: '/coach/library', icon: 'ph:barbell-fill' }
-]
+  { name: 'Exercise & Routine CMS', path: '/coach/library', icon: 'ph:barbell-fill' },
+  { name: 'Operations SOP & QA', path: '/coach/sop', icon: 'ph:shield-check-fill' }
+])
 
 const switchToClient = () => {
   store.switchRole('client')
@@ -90,6 +96,14 @@ const switchToClient = () => {
         >
           <Icon name="ph:device-mobile-camera-bold" class="w-4 h-4 text-brand-accent" />
           <span>Switch to Client PWA</span>
+        </button>
+        <button
+          v-if="auth.authUser.value"
+          @click="auth.signOut()"
+          class="w-full bg-red-500/10 hover:bg-red-500 hover:text-white border border-red-500/25 text-red-700 px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2"
+        >
+          <Icon name="ph:sign-out-bold" class="w-4 h-4" />
+          <span>Sign Out</span>
         </button>
         <NuxtLink
           to="/"

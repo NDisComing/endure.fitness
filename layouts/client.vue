@@ -1,29 +1,53 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import { useEndureStore } from '~/composables/useEndureStore'
+import { useAuth } from '~/composables/useAuth'
 
 const route = useRoute()
 const router = useRouter()
 const store = useEndureStore()
+const auth = useAuth()
 
 const showInstallBanner = ref(false)
+const showIosGuideModal = ref(false)
 const deferredPrompt = ref<any>(null)
 const isInstalled = ref(false)
+const isIos = ref(false)
 
 onMounted(() => {
   // Check if launched in standalone mode (already installed PWA)
   if (window.matchMedia('(display-mode: standalone)').matches || (window.navigator as any).standalone === true) {
     isInstalled.value = true
+    return
+  }
+
+  const dismissed = localStorage.getItem('endure_pwa_banner_dismissed') === '1'
+  const ua = window.navigator.userAgent
+  isIos.value = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+
+  if (isIos.value && !dismissed) {
+    showInstallBanner.value = true
   }
 
   window.addEventListener('beforeinstallprompt', (e: Event) => {
     e.preventDefault()
     deferredPrompt.value = e
-    if (!isInstalled.value) {
+    if (!isInstalled.value && !dismissed) {
       showInstallBanner.value = true
     }
   })
+
+  window.addEventListener('appinstalled', () => {
+    isInstalled.value = true
+    showInstallBanner.value = false
+    deferredPrompt.value = null
+  })
 })
+
+const dismissInstallBanner = () => {
+  showInstallBanner.value = false
+  localStorage.setItem('endure_pwa_banner_dismissed', '1')
+}
 
 const installPwa = async () => {
   if (deferredPrompt.value) {
@@ -35,7 +59,7 @@ const installPwa = async () => {
     }
     deferredPrompt.value = null
   } else {
-    alert('To install Endure PWA:\n1. Tap the Share button in Safari/Chrome\n2. Select "Add to Home Screen" [➕]')
+    showIosGuideModal.value = true
   }
 }
 
@@ -80,14 +104,36 @@ const switchToCoach = () => {
         </div>
 
         <div class="flex items-center gap-2">
-          <!-- Role Switcher -->
+          <!-- Install App Icon Button (when not yet added to home screen) -->
+          <button
+            v-if="!isInstalled"
+            @click="installPwa"
+            class="text-[11px] font-bold bg-brand-accent/10 hover:bg-brand-accent hover:text-white text-brand-accent px-2.5 py-1.5 rounded-lg border border-brand-accent/25 transition-all flex items-center gap-1 active:scale-95"
+            title="Add EndurePT to Home Screen"
+          >
+            <Icon name="ph:device-mobile-bold" class="w-3.5 h-3.5" />
+            <span class="hidden sm:inline">App</span>
+          </button>
+
+          <!-- Role Switcher (Demo Mode or Coach Account) -->
           <button 
+            v-if="!auth.isConfigured || auth.authProfile.value?.role === 'coach'"
             @click="switchToCoach"
             class="text-[11px] font-bold bg-brand-dark hover:bg-brand-charcoal/5 text-brand-charcoal px-2.5 py-1.5 rounded-lg border border-brand-charcoal/15 transition-all flex items-center gap-1 active:scale-95 shadow-sm"
             title="Switch to Coach Portal"
           >
             <Icon name="ph:arrows-clockwise-bold" class="w-3.5 h-3.5 text-brand-accent" />
             <span class="hidden sm:inline">PT</span> View
+          </button>
+
+          <!-- Sign Out (Live Supabase Auth) -->
+          <button
+            v-if="auth.authUser.value"
+            @click="auth.signOut()"
+            class="text-[11px] font-bold bg-brand-dark hover:bg-red-50 hover:text-red-700 text-brand-charcoal/75 px-2.5 py-1.5 rounded-lg border border-brand-charcoal/15 transition-all flex items-center gap-1 active:scale-95"
+            title="Sign Out"
+          >
+            <Icon name="ph:sign-out-bold" class="w-3.5 h-3.5" />
           </button>
         </div>
       </div>
@@ -100,28 +146,78 @@ const switchToCoach = () => {
     >
       <div class="max-w-md mx-auto flex items-center justify-between gap-3">
         <div class="flex items-center gap-2.5 text-xs text-brand-charcoal">
-          <div class="w-8 h-8 rounded-lg bg-brand-accent/20 border border-brand-accent flex items-center justify-center shrink-0">
+          <div class="w-8 h-8 rounded-lg bg-brand-accent/15 border border-brand-accent/40 flex items-center justify-center shrink-0">
             <Icon name="ph:download-simple-bold" class="w-4 h-4 text-brand-accent" />
           </div>
           <div>
-            <p class="font-bold text-brand-charcoal leading-tight">Install Endure PWA</p>
-            <p class="text-[11px] text-brand-charcoal/70">Add to home screen for native app experience</p>
+            <p class="font-bold text-brand-charcoal leading-tight">Add EndurePT to Home Screen</p>
+            <p class="text-[11px] text-brand-charcoal/70">
+              {{ isIos ? 'Works like an iPhone app — no App Store needed' : 'Install for fast full-screen mobile access' }}
+            </p>
           </div>
         </div>
         <div class="flex items-center gap-2">
           <button 
             @click="installPwa"
-            class="bg-brand-accent text-white font-heading font-black text-xs px-3 py-1.5 rounded-md hover:bg-brand-charcoal transition-all shadow-[0_2px_10px_rgba(250,129,18,0.3)] whitespace-nowrap"
+            class="bg-brand-earth text-white font-heading font-black text-xs px-3 py-1.5 rounded-md hover:bg-brand-accent transition-all shadow-sm whitespace-nowrap"
           >
-            Install
+            {{ isIos ? 'How To' : 'Install' }}
           </button>
           <button 
-            @click="showInstallBanner = false"
+            @click="dismissInstallBanner"
             class="text-brand-charcoal/60 hover:text-brand-charcoal p-1"
+            aria-label="Dismiss install banner"
           >
             <Icon name="ph:x-bold" class="w-3.5 h-3.5" />
           </button>
         </div>
+      </div>
+    </div>
+
+    <!-- iOS / Manual Add to Home Screen Modal -->
+    <div v-if="showIosGuideModal" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4">
+      <div class="fixed inset-0 bg-black/60 backdrop-blur-sm" @click="showIosGuideModal = false"></div>
+      <div class="relative w-full max-w-sm bg-brand-cream border border-brand-charcoal/15 rounded-3xl p-5 shadow-2xl z-10 space-y-4">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2.5">
+            <img src="/icons/icon-192.png" alt="EndurePT" class="w-10 h-10 rounded-xl border border-brand-charcoal/10 shadow-sm" />
+            <div>
+              <h3 class="font-heading font-black text-lg text-brand-charcoal leading-tight">Add to Home Screen</h3>
+              <p class="text-[11px] text-brand-muted">Use EndurePT like a native mobile app</p>
+            </div>
+          </div>
+          <button @click="showIosGuideModal = false" class="text-brand-charcoal/60 hover:text-brand-charcoal p-1">
+            <Icon name="ph:x-bold" class="w-4 h-4" />
+          </button>
+        </div>
+
+        <ol class="space-y-3 text-xs text-brand-charcoal">
+          <li class="flex items-start gap-3 bg-brand-dark p-3 rounded-2xl border border-brand-charcoal/10">
+            <span class="w-6 h-6 rounded-full bg-brand-earth text-white font-bold flex items-center justify-center shrink-0 text-[11px]">1</span>
+            <div>
+              <p class="font-bold">Tap the Share / Menu button</p>
+              <p class="text-brand-muted text-[11px] mt-0.5">
+                On iPhone Safari, tap <span class="font-bold text-brand-charcoal">Share</span> at the bottom bar. On Android Chrome, tap the <span class="font-bold text-brand-charcoal">⋮</span> menu.
+              </p>
+            </div>
+          </li>
+          <li class="flex items-start gap-3 bg-brand-dark p-3 rounded-2xl border border-brand-charcoal/10">
+            <span class="w-6 h-6 rounded-full bg-brand-earth text-white font-bold flex items-center justify-center shrink-0 text-[11px]">2</span>
+            <div>
+              <p class="font-bold">Select "Add to Home Screen"</p>
+              <p class="text-brand-muted text-[11px] mt-0.5">
+                Tap <span class="font-bold text-brand-charcoal">Add</span> in the top-right corner — EndurePT will appear right on your home screen.
+              </p>
+            </div>
+          </li>
+        </ol>
+
+        <button
+          @click="showIosGuideModal = false"
+          class="w-full bg-brand-earth text-white font-heading font-black text-sm uppercase tracking-wider py-2.5 rounded-xl hover:bg-brand-accent transition-colors"
+        >
+          Got It
+        </button>
       </div>
     </div>
 
