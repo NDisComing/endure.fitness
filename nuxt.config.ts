@@ -20,12 +20,13 @@ export default defineNuxtConfig({
 
   pwa: {
     manifest: {
+      id: '/',
       name: 'Endure Fitness Online PT',
       short_name: 'EndurePT',
       description: 'Online Personal Training portal — assessments, weekly check-ins, workouts, and nutrition tracking.',
       start_url: '/client',
       scope: '/',
-      theme_color: '#010736',
+      theme_color: '#FFFCF4',
       background_color: '#FFFCF4',
       display: 'standalone',
       orientation: 'portrait',
@@ -81,11 +82,11 @@ export default defineNuxtConfig({
         { charset: 'utf-8' },
         { name: 'viewport', content: 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover' },
         { hid: 'description', name: 'description', content: 'Endure Fitness - Online & In-Home Personal Training by Coach Yondy.' },
-        { name: 'theme-color', content: '#010736' },
+        { name: 'theme-color', content: '#FFFCF4' },
         { name: 'mobile-web-app-capable', content: 'yes' },
         { name: 'apple-mobile-web-app-capable', content: 'yes' },
         { name: 'apple-mobile-web-app-title', content: 'EndurePT' },
-        { name: 'apple-mobile-web-app-status-bar-style', content: 'black-translucent' }
+        { name: 'apple-mobile-web-app-status-bar-style', content: 'default' }
       ],
       link: [
         { rel: 'icon', type: 'image/png', href: '/icons/icon-192.png' },

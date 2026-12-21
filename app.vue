@@ -43,6 +43,9 @@ onMounted(() => {
 
 <template>
   <div class="min-h-screen bg-brand-dark text-brand-charcoal font-sans flex flex-col selection:bg-brand-accent selection:text-white">
+    <!-- Injects PWA manifest.webmanifest into <head> for iOS & Android standalone full-screen mode -->
+    <VitePwaManifest />
+
     <!-- Subtle Custom Cursor for Desktop -->
     <div ref="cursor" class="custom-cursor hidden md:block"></div>
 
