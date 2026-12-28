@@ -279,9 +279,9 @@ const confirmFinalSave = () => {
     </div>
 
     <!-- DEDICATED POPUP: CHOOSE MEAL SLOT & DATE RIGHT BEFORE SAVING -->
-    <div v-if="showSaveSlotPopup" class="fixed inset-0 z-60 flex items-end sm:items-center justify-center p-4">
-      <div class="fixed inset-0 bg-black/60 backdrop-blur-sm" @click="!saving && (showSaveSlotPopup = false)"></div>
-      <div class="relative z-10 w-full max-w-sm bg-brand-cream border border-brand-charcoal/15 rounded-3xl p-5 shadow-2xl space-y-4">
+    <div v-if="showSaveSlotPopup" class="fixed inset-0 z-[70] flex items-end sm:items-center justify-center p-4">
+      <div class="fixed inset-0 bg-black/60 backdrop-blur-sm z-[70]" @click="!saving && (showSaveSlotPopup = false)"></div>
+      <div class="relative z-[80] w-full max-w-sm bg-brand-cream border border-brand-charcoal/15 rounded-3xl p-5 shadow-2xl space-y-4">
         <div class="flex items-center justify-between">
           <div>
             <span class="text-[10px] font-bold uppercase tracking-widest text-brand-accent">Confirm Meal Slot</span>

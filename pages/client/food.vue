@@ -129,18 +129,23 @@ const handleMealSaved = async (payload: any) => {
 
     // 2. Persist to Supabase meal_logs for real users
     if (isConfigured && supabase && auth.authUser.value && !store.isDemoAccount.value) {
-      await supabase.from('meal_logs').insert({
-        client_id: auth.authUser.value.id,
-        image_url: finalImageUrl,
-        meal_type: saved.meal_type,
-        items: saved.items,
-        total_calories: saved.total_calories,
-        total_protein: saved.total_protein,
-        total_carbs: saved.total_carbs,
-        total_fat: saved.total_fat,
-        coach_comment: saved.coach_comment,
-        logged_at: saved.logged_at
-      })
+      try {
+        const { error: insertErr } = await supabase.from('meal_logs').insert({
+          client_id: auth.authUser.value.id,
+          image_url: finalImageUrl,
+          meal_type: saved.meal_type,
+          items: saved.items,
+          total_calories: saved.total_calories,
+          total_protein: saved.total_protein,
+          total_carbs: saved.total_carbs,
+          total_fat: saved.total_fat,
+          coach_comment: saved.coach_comment,
+          logged_at: saved.logged_at
+        })
+        if (insertErr) console.warn('Supabase meal_logs insert warning:', insertErr.message)
+      } catch (dbErr) {
+        console.warn('Supabase meal_logs error:', dbErr)
+      }
     }
 
     // Jump calendar view to the saved date so the client sees it immediately
