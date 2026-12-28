@@ -7,6 +7,16 @@ export const isMockDemoAccount = (email?: string | null): boolean => {
   return MOCK_DEMO_EMAILS.includes(email.trim().toLowerCase())
 }
 
+// Local calendar YYYY-MM-DD key so daily intake resets accurately at local midnight (e.g. MYT)
+export const getLocalDateKey = (dateInput: Date | string = new Date()): string => {
+  const d = typeof dateInput === 'string' ? new Date(dateInput) : dateInput
+  if (isNaN(d.getTime())) return new Date().toLocaleDateString('en-CA')
+  const year = d.getFullYear()
+  const month = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
 export type HealthClearanceStatus = 'not_submitted' | 'pending' | 'review_required' | 'cleared'
 export type CoachingDuration = '3 Months' | '6 Months' | '12 Months'
 export type ClientLifecycleStatus = 'Active' | 'Paused' | 'Completed'
@@ -1087,13 +1097,15 @@ export const useEndureStore = () => {
     return currentRole.value === 'coach' ? initialCoach : activeClient.value
   })
 
-  // Today's total nutrition for active client
-  const todayMeals = computed(() => {
-    return mealLogsList.value.filter(m => m.client_id === activeClientId.value)
-  })
+  // Active client's meals filtered by local calendar date (resets daily at midnight!)
+  const getMealsForDate = (dateKey: string) => {
+    return mealLogsList.value.filter(
+      m => m.client_id === activeClientId.value && getLocalDateKey(m.logged_at) === dateKey
+    )
+  }
 
-  const nutritionTotals = computed(() => {
-    return todayMeals.value.reduce(
+  const getNutritionTotalsForDate = (dateKey: string) => {
+    return getMealsForDate(dateKey).reduce(
       (acc, m) => {
         acc.calories += m.total_calories
         acc.protein += m.total_protein
@@ -1103,6 +1115,25 @@ export const useEndureStore = () => {
       },
       { calories: 0, protein: 0, carbs: 0, fat: 0 }
     )
+  }
+
+  const loggedMealDateKeys = computed(() => {
+    const set = new Set<string>()
+    for (const m of mealLogsList.value) {
+      if (m.client_id === activeClientId.value) {
+        set.add(getLocalDateKey(m.logged_at))
+      }
+    }
+    return set
+  })
+
+  // Today's total nutrition for active client (resets daily!)
+  const todayMeals = computed(() => {
+    return getMealsForDate(getLocalDateKey(new Date()))
+  })
+
+  const nutritionTotals = computed(() => {
+    return getNutritionTotalsForDate(getLocalDateKey(new Date()))
   })
 
   // Next upcoming session for active client
@@ -1216,7 +1247,7 @@ export const useEndureStore = () => {
     exercisesList.value = loadScoped<Exercise[]>('exercises', [])
     workoutLogs.value = loadScoped('workout_logs', {})
     workoutSessionsList.value = loadScoped<WorkoutSessionLog[]>('workout_sessions', [])
-    dailyWaterMl.value = loadScoped<number>('water_ml', 0)
+    dailyWaterMl.value = loadScoped<number>(`water_ml_${getLocalDateKey(new Date())}`, 0)
   }
 
   const persistLiveScoped = (suffix: string, data: any) => {
@@ -1225,25 +1256,38 @@ export const useEndureStore = () => {
     localStorage.setItem(key, JSON.stringify(data))
   }
 
-  // Hydration actions
+  // Hydration actions (resets daily per YYYY-MM-DD!)
   const addWater = (amountMl: number = 250) => {
     dailyWaterMl.value = Math.min(6000, dailyWaterMl.value + amountMl)
-    persistLiveScoped('water_ml', dailyWaterMl.value)
+    persistLiveScoped(`water_ml_${getLocalDateKey(new Date())}`, dailyWaterMl.value)
   }
 
-  // Meal actions
-  const addMeal = (meal: Omit<MealLog, 'id' | 'logged_at'>) => {
+  // Meal actions (supports both meal_type and legacy mealType + optional custom date)
+  const addMeal = (meal: Omit<MealLog, 'id' | 'logged_at'> & { mealType?: MealLog['meal_type']; logged_at?: string }) => {
+    const resolvedMealType: MealLog['meal_type'] = meal.meal_type || meal.mealType || 'Lunch'
     const newMeal: MealLog = {
-      ...meal,
       id: `meal-${Date.now()}`,
       client_id: activeClientId.value,
       client_name: activeClient.value?.full_name || 'Member',
       client_avatar: activeClient.value?.avatar_url,
-      logged_at: new Date().toISOString()
+      image_url: meal.image_url,
+      meal_type: resolvedMealType,
+      items: meal.items || [],
+      total_calories: Math.round(meal.total_calories || 0),
+      total_protein: Math.round(meal.total_protein || 0),
+      total_carbs: Math.round(meal.total_carbs || 0),
+      total_fat: Math.round(meal.total_fat || 0),
+      coach_comment: meal.coach_comment,
+      is_approved: meal.is_approved,
+      logged_at: meal.logged_at || new Date().toISOString()
     }
     mealLogsList.value.unshift(newMeal)
     persistLiveScoped('meals', mealLogsList.value)
     return newMeal
+  }
+
+  const setMealLogs = (meals: MealLog[]) => {
+    mealLogsList.value = meals
   }
 
   const approveMeal = (mealId: string, comment?: string) => {
@@ -1830,6 +1874,7 @@ export const useEndureStore = () => {
     mealLogsList,
     todayMeals,
     nutritionTotals,
+    loggedMealDateKeys,
     dailyWaterMl,
     nextSession,
     coachUpcomingSessions,
@@ -1859,6 +1904,9 @@ export const useEndureStore = () => {
     setActiveClient,
     addWater,
     addMeal,
+    setMealLogs,
+    getMealsForDate,
+    getNutritionTotalsForDate,
     approveMeal,
     addCoachMealComment,
     createBooking,

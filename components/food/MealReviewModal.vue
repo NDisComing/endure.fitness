@@ -1,17 +1,19 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
-import type { MealItem } from '~/composables/useEndureStore'
+import { getLocalDateKey, type MealItem } from '~/composables/useEndureStore'
 
 const props = defineProps<{
   imageUrl: string
   mealType: 'Breakfast' | 'Lunch' | 'Dinner' | 'Snack'
   initialItems: MealItem[]
   coachTip?: string
+  defaultDateKey?: string
+  saving?: boolean
 }>()
 
 const emit = defineEmits<{
   (e: 'save', payload: {
-    mealType: 'Breakfast' | 'Lunch' | 'Dinner' | 'Snack'
+    meal_type: 'Breakfast' | 'Lunch' | 'Dinner' | 'Snack'
     image_url: string
     items: MealItem[]
     total_calories: number
@@ -19,12 +21,22 @@ const emit = defineEmits<{
     total_carbs: number
     total_fat: number
     coach_comment?: string
+    logged_at: string
   }): void
   (e: 'cancel'): void
 }>()
 
 const editableItems = ref<MealItem[]>(JSON.parse(JSON.stringify(props.initialItems)))
-const selectedMealType = ref(props.mealType)
+const selectedMealType = ref<'Breakfast' | 'Lunch' | 'Dinner' | 'Snack'>(props.mealType)
+const selectedDateKey = ref<string>(props.defaultDateKey || getLocalDateKey(new Date()))
+const showSaveSlotPopup = ref(false)
+
+const mealSlotOptions: { type: 'Breakfast' | 'Lunch' | 'Dinner' | 'Snack'; icon: string; desc: string }[] = [
+  { type: 'Breakfast', icon: 'ph:sun-horizon-fill', desc: 'Morning fuel' },
+  { type: 'Lunch', icon: 'ph:sun-fill', desc: 'Midday meal' },
+  { type: 'Dinner', icon: 'ph:moon-stars-fill', desc: 'Evening meal' },
+  { type: 'Snack', icon: 'ph:cookie-fill', desc: 'Pre/post workout or snack' }
+]
 
 // Dynamic calculation based on user gram adjustments
 const computedTotals = computed(() => {
@@ -78,16 +90,23 @@ const addItem = () => {
   showAddRow.value = false
 }
 
-const handleSave = () => {
+const confirmFinalSave = () => {
+  const todayKey = getLocalDateKey(new Date())
+  const loggedAt =
+    selectedDateKey.value === todayKey
+      ? new Date().toISOString()
+      : new Date(`${selectedDateKey.value}T12:00:00`).toISOString()
+
   emit('save', {
-    mealType: selectedMealType.value,
+    meal_type: selectedMealType.value,
     image_url: props.imageUrl,
     items: editableItems.value,
     total_calories: computedTotals.value.calories,
     total_protein: computedTotals.value.protein,
     total_carbs: computedTotals.value.carbs,
     total_fat: computedTotals.value.fat,
-    coach_comment: props.coachTip || 'AI Verified macro entry'
+    coach_comment: props.coachTip || 'AI Verified macro entry',
+    logged_at: loggedAt
   })
 }
 </script>
@@ -95,7 +114,7 @@ const handleSave = () => {
 <template>
   <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
     <!-- Backdrop -->
-    <div class="fixed inset-0 bg-black/70 backdrop-blur-sm" @click="emit('cancel')"></div>
+    <div class="fixed inset-0 bg-black/70 backdrop-blur-sm" @click="!saving && emit('cancel')"></div>
 
     <!-- Review Card -->
     <div class="relative w-full max-w-lg bg-brand-gray border border-brand-charcoal/15 rounded-3xl p-6 shadow-2xl z-10 max-h-[92vh] overflow-y-auto space-y-5">
@@ -107,33 +126,22 @@ const handleSave = () => {
             Review & Adjust Plate
           </h3>
         </div>
-        <button @click="emit('cancel')" class="text-brand-charcoal/60 hover:text-brand-charcoal p-1">
+        <button @click="emit('cancel')" :disabled="saving" class="text-brand-charcoal/60 hover:text-brand-charcoal p-1">
           <Icon name="ph:x-bold" class="w-5 h-5" />
         </button>
       </div>
 
-      <!-- Meal Type & Image Snapshot -->
+      <!-- Image Snapshot & Coach Tip -->
       <div class="flex gap-4 items-center bg-brand-dark rounded-2xl p-3 border border-brand-charcoal/10 shadow-sm">
-        <img 
-          :src="imageUrl" 
-          alt="Scanned meal preview" 
+        <img
+          :src="imageUrl"
+          alt="Scanned meal preview"
           class="w-20 h-20 rounded-xl object-cover border border-brand-charcoal/10 shrink-0"
         />
-        <div class="flex-grow space-y-1.5">
-          <div class="flex items-center justify-between">
-            <span class="text-xs text-brand-charcoal/70 font-medium">Meal Category:</span>
-            <select 
-              v-model="selectedMealType"
-              class="bg-brand-gray text-xs font-bold text-brand-accent border border-brand-charcoal/15 rounded-lg px-2 py-1 focus:outline-none"
-            >
-              <option value="Breakfast">Breakfast</option>
-              <option value="Lunch">Lunch</option>
-              <option value="Dinner">Dinner</option>
-              <option value="Snack">Snack</option>
-            </select>
-          </div>
-          <p v-if="coachTip" class="text-[11px] text-brand-charcoal/80 italic leading-snug line-clamp-2">
-            💡 "{{ coachTip }}"
+        <div class="flex-grow space-y-1">
+          <span class="text-[10px] font-bold uppercase tracking-wider text-brand-accent block">AI Nutritionist Insight</span>
+          <p class="text-[11px] text-brand-charcoal/80 italic leading-snug">
+            "{{ coachTip || 'Adjust portion grams below if needed, then tap Save to choose your meal slot.' }}"
           </p>
         </div>
       </div>
@@ -162,8 +170,8 @@ const handleSave = () => {
       <div class="space-y-2">
         <div class="flex items-center justify-between">
           <label class="text-xs font-bold text-brand-charcoal uppercase">Recognized Food Items</label>
-          <button 
-            @click="showAddRow = !showAddRow" 
+          <button
+            @click="showAddRow = !showAddRow"
             class="text-[11px] font-bold text-brand-accent hover:underline flex items-center gap-1"
           >
             <Icon name="ph:plus-circle-bold" class="w-3.5 h-3.5" />
@@ -173,13 +181,13 @@ const handleSave = () => {
 
         <!-- Add Item Form -->
         <div v-if="showAddRow" class="p-3 rounded-xl bg-brand-dark border border-brand-charcoal/10 space-y-2 text-xs shadow-sm">
-          <input 
-            v-model="newItemName" 
-            type="text" 
-            placeholder="Item name (e.g. Olive oil 1 tsp)" 
+          <input
+            v-model="newItemName"
+            type="text"
+            placeholder="Item name (e.g. Fried egg)"
             class="w-full bg-brand-gray border border-brand-charcoal/15 rounded-lg p-2 text-brand-charcoal focus:border-brand-accent focus:outline-none"
           />
-          <div class="grid grid-cols-4 gap-2">
+          <div class="grid grid-cols-5 gap-1.5">
             <div>
               <span class="text-[9px] text-brand-charcoal/60">Grams</span>
               <input v-model.number="newItemGrams" type="number" class="w-full bg-brand-gray border border-brand-charcoal/15 p-1 rounded text-center text-brand-charcoal" />
@@ -189,12 +197,16 @@ const handleSave = () => {
               <input v-model.number="newItemCals" type="number" class="w-full bg-brand-gray border border-brand-charcoal/15 p-1 rounded text-center text-brand-charcoal" />
             </div>
             <div>
-              <span class="text-[9px] text-brand-charcoal/60">Pro (g)</span>
+              <span class="text-[9px] text-brand-charcoal/60">Pro</span>
               <input v-model.number="newItemPro" type="number" class="w-full bg-brand-gray border border-brand-charcoal/15 p-1 rounded text-center text-brand-charcoal" />
             </div>
             <div>
-              <span class="text-[9px] text-brand-charcoal/60">Carb (g)</span>
+              <span class="text-[9px] text-brand-charcoal/60">Carb</span>
               <input v-model.number="newItemCarb" type="number" class="w-full bg-brand-gray border border-brand-charcoal/15 p-1 rounded text-center text-brand-charcoal" />
+            </div>
+            <div>
+              <span class="text-[9px] text-brand-charcoal/60">Fat</span>
+              <input v-model.number="newItemFat" type="number" class="w-full bg-brand-gray border border-brand-charcoal/15 p-1 rounded text-center text-brand-charcoal" />
             </div>
           </div>
           <button @click="addItem" class="w-full bg-brand-accent text-white font-bold py-1.5 rounded-lg shadow-sm">
@@ -204,13 +216,13 @@ const handleSave = () => {
 
         <!-- Items Rows -->
         <div class="space-y-2 max-h-56 overflow-y-auto pr-1">
-          <div 
-            v-for="(item, idx) in editableItems" 
+          <div
+            v-for="(item, idx) in editableItems"
             :key="idx"
             class="bg-brand-dark border border-brand-charcoal/10 rounded-xl p-3 flex items-center justify-between gap-3 text-xs shadow-sm"
           >
             <div class="flex-1">
-              <input 
+              <input
                 v-model="item.name"
                 class="bg-transparent font-bold text-brand-charcoal text-xs w-full focus:outline-none focus:text-brand-accent"
               />
@@ -227,15 +239,15 @@ const handleSave = () => {
 
             <!-- Grams Adjuster -->
             <div class="flex items-center gap-1.5 shrink-0">
-              <input 
+              <input
                 type="number"
                 :value="item.grams"
                 @change="(e: any) => updateGrams(idx, parseInt(e.target.value))"
                 class="w-16 bg-brand-gray border border-brand-charcoal/15 text-center font-mono font-bold text-brand-charcoal rounded-lg py-1 px-1 text-xs focus:outline-none focus:border-brand-accent"
               />
               <span class="text-brand-charcoal/60 text-[10px]">g</span>
-              <button 
-                @click="removeItem(idx)" 
+              <button
+                @click="removeItem(idx)"
                 class="text-brand-charcoal/40 hover:text-red-600 p-1 ml-1"
                 title="Remove Item"
               >
@@ -248,18 +260,75 @@ const handleSave = () => {
 
       <!-- Action Buttons -->
       <div class="flex items-center justify-end gap-3 pt-2">
-        <button 
+        <button
           @click="emit('cancel')"
+          :disabled="saving"
           class="px-4 py-2.5 rounded-xl text-xs font-bold text-brand-charcoal/70 hover:text-brand-charcoal"
         >
           Discard
         </button>
-        <button 
-          @click="handleSave"
-          class="bg-brand-accent text-white font-heading font-black text-xs uppercase tracking-wider px-6 py-3 rounded-xl hover:bg-brand-charcoal transition-all shadow-[0_4px_15px_rgba(250,129,18,0.35)] active:scale-95 flex items-center gap-1.5"
+        <button
+          @click="showSaveSlotPopup = true"
+          :disabled="saving || editableItems.length === 0"
+          class="bg-brand-earth text-white font-heading font-black text-xs uppercase tracking-wider px-6 py-3 rounded-xl hover:bg-brand-accent transition-all shadow-md active:scale-95 flex items-center gap-1.5 disabled:opacity-45"
         >
           <Icon name="ph:check-bold" class="w-4 h-4" />
           <span>Save To Diary</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- DEDICATED POPUP: CHOOSE MEAL SLOT & DATE RIGHT BEFORE SAVING -->
+    <div v-if="showSaveSlotPopup" class="fixed inset-0 z-60 flex items-end sm:items-center justify-center p-4">
+      <div class="fixed inset-0 bg-black/60 backdrop-blur-sm" @click="!saving && (showSaveSlotPopup = false)"></div>
+      <div class="relative z-10 w-full max-w-sm bg-brand-cream border border-brand-charcoal/15 rounded-3xl p-5 shadow-2xl space-y-4">
+        <div class="flex items-center justify-between">
+          <div>
+            <span class="text-[10px] font-bold uppercase tracking-widest text-brand-accent">Confirm Meal Slot</span>
+            <h4 class="font-heading font-black text-xl uppercase text-brand-charcoal">Save Which Meal?</h4>
+          </div>
+          <button @click="showSaveSlotPopup = false" :disabled="saving" class="p-1 text-brand-charcoal/60">
+            <Icon name="ph:x-bold" class="w-5 h-5" />
+          </button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <button
+            v-for="slot in mealSlotOptions"
+            :key="slot.type"
+            type="button"
+            @click="selectedMealType = slot.type"
+            class="p-3.5 rounded-2xl border-2 text-left transition-all active:scale-95 space-y-1"
+            :class="selectedMealType === slot.type
+              ? 'bg-brand-earth text-white border-brand-earth shadow-md'
+              : 'bg-brand-dark text-brand-charcoal border-brand-charcoal/10'"
+          >
+            <Icon
+              :name="slot.icon"
+              class="w-5 h-5"
+              :class="selectedMealType === slot.type ? 'text-brand-sand' : 'text-brand-accent'"
+            />
+            <p class="font-heading font-black text-sm uppercase leading-none">{{ slot.type }}</p>
+            <p class="text-[10px]" :class="selectedMealType === slot.type ? 'text-white/75' : 'text-brand-muted'">{{ slot.desc }}</p>
+          </button>
+        </div>
+
+        <div>
+          <label class="block text-[10px] uppercase font-bold text-brand-muted mb-1">Log Date</label>
+          <input
+            v-model="selectedDateKey"
+            type="date"
+            class="w-full bg-brand-dark border border-brand-charcoal/15 rounded-xl px-3 py-2 text-xs font-mono text-brand-charcoal focus:outline-none focus:border-brand-accent"
+          />
+        </div>
+
+        <button
+          type="button"
+          :disabled="saving"
+          @click="confirmFinalSave"
+          class="w-full bg-brand-accent hover:bg-brand-earth text-white font-heading font-black text-sm uppercase tracking-wider py-3.5 rounded-2xl shadow-md transition-all active:scale-95 disabled:opacity-50"
+        >
+          {{ saving ? 'Uploading Photo & Saving...' : `Save as ${selectedMealType}` }}
         </button>
       </div>
     </div>

@@ -6,11 +6,19 @@ const emit = defineEmits<{
   (e: 'close'): void
 }>()
 
-const selectedMealType = ref<'Breakfast' | 'Lunch' | 'Dinner' | 'Snack'>('Lunch')
+// Auto-suggest sensible meal slot based on current local time (user confirms right before saving!)
+const suggestMealTypeByTime = (): 'Breakfast' | 'Lunch' | 'Dinner' | 'Snack' => {
+  const hour = new Date().getHours()
+  if (hour >= 5 && hour < 11) return 'Breakfast'
+  if (hour >= 11 && hour < 15) return 'Lunch'
+  if (hour >= 17 && hour < 22) return 'Dinner'
+  return 'Snack'
+}
+
 const videoRef = ref<HTMLVideoElement | null>(null)
 const stream = ref<MediaStream | null>(null)
 const isCameraActive = ref(false)
-const isScanning = ref(false)
+const isCompressing = ref(false)
 const fileInputRef = ref<HTMLInputElement | null>(null)
 
 onMounted(async () => {
@@ -48,11 +56,11 @@ const stopCamera = () => {
   isCameraActive.value = false
 }
 
-// Client-side canvas compression (~800–1000px)
+// High-efficiency client-side compression (max 800px WebP @ 0.72 -> ~35-65 KB per photo!)
 const compressAndEmit = (imgSource: HTMLVideoElement | HTMLImageElement) => {
-  isScanning.value = true
+  isCompressing.value = true
   const canvas = document.createElement('canvas')
-  const maxDim = 900
+  const maxDim = 800
   let width = imgSource instanceof HTMLVideoElement ? imgSource.videoWidth || 640 : imgSource.width
   let height = imgSource instanceof HTMLVideoElement ? imgSource.videoHeight || 480 : imgSource.height
 
@@ -73,16 +81,20 @@ const compressAndEmit = (imgSource: HTMLVideoElement | HTMLImageElement) => {
   const ctx = canvas.getContext('2d')
   if (ctx) {
     ctx.drawImage(imgSource, 0, 0, width, height)
-    const compressedBase64 = canvas.toDataURL('image/jpeg', 0.85)
+    let compressedBase64 = canvas.toDataURL('image/webp', 0.72)
+    // Fallback to JPEG if a browser doesn't support WebP canvas encoding
+    if (!compressedBase64.startsWith('data:image/webp')) {
+      compressedBase64 = canvas.toDataURL('image/jpeg', 0.75)
+    }
 
-    setTimeout(() => {
-      isScanning.value = false
-      stopCamera()
-      emit('captured', {
-        imageBase64: compressedBase64,
-        mealType: selectedMealType.value
-      })
-    }, 1200)
+    isCompressing.value = false
+    stopCamera()
+    emit('captured', {
+      imageBase64: compressedBase64,
+      mealType: suggestMealTypeByTime()
+    })
+  } else {
+    isCompressing.value = false
   }
 }
 
@@ -96,40 +108,43 @@ const handleFileUpload = (e: Event) => {
   const file = target.files?.[0]
   if (!file) return
 
+  isCompressing.value = true
   const reader = new FileReader()
   reader.onload = (event) => {
     const img = new Image()
     img.onload = () => compressAndEmit(img)
+    img.onerror = () => { isCompressing.value = false }
     img.src = event.target?.result as string
   }
   reader.readAsDataURL(file)
 }
 
 const useSamplePlate = () => {
-  isScanning.value = true
+  isCompressing.value = true
   const img = new Image()
   img.crossOrigin = 'anonymous'
   img.onload = () => compressAndEmit(img)
-  img.src = 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=900&auto=format&fit=crop&q=80'
+  img.onerror = () => { isCompressing.value = false }
+  img.src = 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=800&auto=format&fit=crop&q=80'
 }
 </script>
 
 <template>
   <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
     <!-- Backdrop -->
-    <div class="fixed inset-0 bg-black/70 backdrop-blur-sm" @click="emit('close')"></div>
+    <div class="fixed inset-0 bg-black/75 backdrop-blur-sm" @click="emit('close')"></div>
 
     <!-- Scanner Window -->
     <div class="relative w-full max-w-lg bg-brand-gray border border-brand-charcoal/15 rounded-3xl overflow-hidden shadow-2xl z-10 flex flex-col">
       <!-- Top Bar -->
       <div class="p-4 bg-brand-dark border-b border-brand-charcoal/10 flex items-center justify-between">
-        <div class="flex items-center gap-2">
-          <div class="w-8 h-8 rounded-lg bg-brand-accent/20 border border-brand-accent flex items-center justify-center text-brand-accent">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-brand-accent/15 border border-brand-accent/40 flex items-center justify-center text-brand-accent">
             <Icon name="ph:camera-fill" class="w-4 h-4" />
           </div>
           <div>
             <h3 class="font-heading font-black text-sm uppercase text-brand-charcoal">AI Vision Food Scanner</h3>
-            <p class="text-[10px] text-brand-charcoal/60">Powered by Google Gemini 1.5 Flash</p>
+            <p class="text-[10px] text-brand-muted">Powered by Google Gemini Flash · Auto-compressed</p>
           </div>
         </div>
         <button @click="emit('close')" class="text-brand-charcoal/60 hover:text-brand-charcoal p-1.5">
@@ -137,21 +152,8 @@ const useSamplePlate = () => {
         </button>
       </div>
 
-      <!-- Meal Category Pill Selector -->
-      <div class="p-3 bg-brand-gray border-b border-brand-charcoal/10 flex gap-1.5 overflow-x-auto">
-        <button
-          v-for="type in (['Breakfast', 'Lunch', 'Dinner', 'Snack'] as const)"
-          :key="type"
-          @click="selectedMealType = type"
-          class="flex-1 py-1.5 px-3 rounded-lg text-xs font-bold transition-all whitespace-nowrap shadow-sm"
-          :class="selectedMealType === type ? 'bg-brand-accent text-white shadow-sm font-bold' : 'bg-brand-dark text-brand-charcoal/80 hover:bg-brand-sand/80'"
-        >
-          {{ type }}
-        </button>
-      </div>
-
       <!-- Viewfinder / Camera Area -->
-      <div class="relative aspect-[4/3] bg-black overflow-hidden flex items-center justify-center">
+      <div class="relative aspect-[4/3] bg-brand-earth overflow-hidden flex items-center justify-center">
         <!-- Live Video Element -->
         <video
           ref="videoRef"
@@ -164,75 +166,73 @@ const useSamplePlate = () => {
 
         <!-- Fallback if camera stream not available -->
         <div v-if="!isCameraActive" class="text-center p-6 space-y-3">
-          <div class="w-16 h-16 rounded-2xl bg-brand-dark border border-brand-charcoal/10 flex items-center justify-center mx-auto text-brand-charcoal/60 shadow-sm">
+          <div class="w-16 h-16 rounded-2xl bg-white/10 border border-white/15 flex items-center justify-center mx-auto text-brand-sand shadow-sm">
             <Icon name="ph:image-square-bold" class="w-8 h-8" />
           </div>
-          <p class="text-xs text-brand-charcoal/80 max-w-xs mx-auto">
-            Camera access is optional. Upload a food photo from your gallery or test with an instant healthy meal sample.
+          <p class="text-xs text-white/85 max-w-xs mx-auto leading-relaxed">
+            Snap a photo or choose one from your gallery. You'll pick Breakfast, Lunch, Dinner, or Snack right before saving.
           </p>
           <div class="flex flex-wrap justify-center gap-2 pt-2">
             <button
               @click="fileInputRef?.click()"
-              class="bg-brand-dark hover:bg-brand-sand/80 border border-brand-charcoal/15 text-brand-charcoal font-bold text-xs py-2 px-4 rounded-xl flex items-center gap-2 shadow-sm"
+              class="bg-brand-sand hover:bg-white text-brand-earth font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-sm active:scale-95 transition-all"
             >
-              <Icon name="ph:upload-simple-bold" class="w-4 h-4 text-brand-accent" />
+              <Icon name="ph:upload-simple-bold" class="w-4 h-4" />
               <span>Choose Photo</span>
             </button>
             <button
               @click="useSamplePlate"
-              class="bg-brand-accent/20 hover:bg-brand-accent/30 border border-brand-accent text-brand-accent font-bold text-xs py-2 px-4 rounded-xl flex items-center gap-2 shadow-sm"
+              class="bg-white/15 hover:bg-white/25 border border-white/25 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-sm active:scale-95 transition-all"
             >
-              <Icon name="ph:sparkle-fill" class="w-4 h-4" />
-              <span>Use Sample Plate</span>
+              <Icon name="ph:sparkle-fill" class="w-4 h-4 text-brand-sand" />
+              <span>Sample Plate</span>
             </button>
           </div>
         </div>
 
-        <!-- Scanning Reticle & Radar Line -->
+        <!-- Scanning Reticle -->
         <div v-if="isCameraActive" class="absolute inset-0 pointer-events-none p-6 flex flex-col justify-between">
           <div class="flex justify-between">
-            <div class="w-8 h-8 border-t-2 border-l-2 border-brand-accent"></div>
-            <div class="w-8 h-8 border-t-2 border-r-2 border-brand-accent"></div>
+            <div class="w-8 h-8 border-t-2 border-l-2 border-brand-sand"></div>
+            <div class="w-8 h-8 border-t-2 border-r-2 border-brand-sand"></div>
           </div>
           <div class="text-center">
-            <span class="bg-black/70 backdrop-blur-md text-[10px] text-brand-accent font-mono uppercase px-3 py-1 rounded-full border border-brand-accent/30">
+            <span class="bg-black/65 backdrop-blur-md text-[10px] text-brand-sand font-mono uppercase px-3 py-1 rounded-full border border-white/20">
               Center meal in frame
             </span>
           </div>
           <div class="flex justify-between">
-            <div class="w-8 h-8 border-b-2 border-l-2 border-brand-accent"></div>
-            <div class="w-8 h-8 border-b-2 border-r-2 border-brand-accent"></div>
+            <div class="w-8 h-8 border-b-2 border-l-2 border-brand-sand"></div>
+            <div class="w-8 h-8 border-b-2 border-r-2 border-brand-sand"></div>
           </div>
         </div>
 
-        <!-- Scanning Laser Animation Overlay -->
-        <div 
-          v-if="isScanning"
-          class="absolute inset-0 bg-brand-accent/15 backdrop-blur-[2px] flex flex-col items-center justify-center space-y-3 z-20"
+        <!-- Compressing Overlay -->
+        <div
+          v-if="isCompressing"
+          class="absolute inset-0 bg-brand-earth/80 backdrop-blur-sm flex flex-col items-center justify-center space-y-2.5 z-20"
         >
-          <div class="w-16 h-16 rounded-full border-4 border-brand-accent border-t-transparent animate-spin"></div>
-          <p class="font-heading font-black text-sm uppercase tracking-wider text-brand-accent animate-pulse">
-            Analyzing Plate with Gemini Flash...
+          <div class="w-12 h-12 rounded-full border-4 border-brand-sand border-t-transparent animate-spin"></div>
+          <p class="font-heading font-black text-sm uppercase tracking-wider text-brand-sand">
+            Optimizing Image...
           </p>
-          <p class="text-[11px] text-brand-charcoal font-bold">Estimating portion weights & macros</p>
         </div>
       </div>
 
       <!-- Bottom Controls -->
-      <div class="p-4 bg-brand-dark border-t border-brand-charcoal/10 flex items-center justify-between gap-3 shadow-sm">
-        <!-- Hidden File Input -->
-        <input 
-          ref="fileInputRef" 
-          type="file" 
-          accept="image/*" 
-          class="hidden" 
-          @change="handleFileUpload" 
+      <div class="p-4 bg-brand-dark border-t border-brand-charcoal/10 flex items-center justify-between gap-3">
+        <input
+          ref="fileInputRef"
+          type="file"
+          accept="image/*"
+          class="hidden"
+          @change="handleFileUpload"
         />
 
         <button
           @click="fileInputRef?.click()"
           class="p-3 rounded-xl bg-brand-gray hover:bg-brand-sand/80 text-brand-charcoal border border-brand-charcoal/10 flex items-center gap-1.5 text-xs font-bold shadow-sm"
-          title="Upload from Camera Roll"
+          title="Upload from Gallery"
         >
           <Icon name="ph:folder-open-bold" class="w-5 h-5 text-brand-accent" />
           <span class="hidden sm:inline">Gallery</span>
@@ -240,9 +240,9 @@ const useSamplePlate = () => {
 
         <!-- Main Shutter Button -->
         <button
-          @click="isCameraActive ? captureFromVideo() : useSamplePlate()"
-          :disabled="isScanning"
-          class="w-16 h-16 rounded-full bg-brand-accent text-white border-4 border-brand-gray shadow-[0_4px_20px_rgba(250,129,18,0.5)] flex items-center justify-center hover:scale-105 active:scale-95 transition-transform shrink-0 disabled:opacity-50"
+          @click="isCameraActive ? captureFromVideo() : fileInputRef?.click()"
+          :disabled="isCompressing"
+          class="w-16 h-16 rounded-full bg-brand-earth hover:bg-brand-accent text-white border-4 border-brand-gray shadow-lg flex items-center justify-center hover:scale-105 active:scale-95 transition-transform shrink-0 disabled:opacity-50"
           title="Snap Photo"
         >
           <Icon name="ph:aperture-bold" class="w-8 h-8" />
@@ -251,10 +251,10 @@ const useSamplePlate = () => {
         <button
           @click="useSamplePlate"
           class="p-3 rounded-xl bg-brand-gray hover:bg-brand-sand/80 text-brand-charcoal border border-brand-charcoal/10 flex items-center gap-1.5 text-xs font-bold shadow-sm"
-          title="Instant Sample Plate"
+          title="Try Sample Plate"
         >
           <Icon name="ph:sparkle-bold" class="w-5 h-5 text-brand-accent" />
-          <span class="hidden sm:inline">Demo Plate</span>
+          <span class="hidden sm:inline">Sample</span>
         </button>
       </div>
     </div>

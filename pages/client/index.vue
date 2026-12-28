@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { useEndureStore } from '~/composables/useEndureStore'
+import { useEndureStore, type MealLog } from '~/composables/useEndureStore'
+import { useAuth } from '~/composables/useAuth'
+import { useSupabase } from '~/composables/useSupabase'
 import MacroRings from '~/components/food/MacroRings.vue'
 import CameraCaptureModal from '~/components/food/CameraCaptureModal.vue'
 import MealReviewModal from '~/components/food/MealReviewModal.vue'
+import MealScanningOverlay from '~/components/food/MealScanningOverlay.vue'
 
 definePageMeta({
   layout: 'client',
@@ -18,6 +21,8 @@ useHead({
 })
 
 const store = useEndureStore()
+const auth = useAuth()
+const { supabase, isConfigured } = useSupabase()
 
 // Stage 2: Active Coaching Program Phase & Roadmap
 const showFullRoadmap = ref(false)
@@ -25,6 +30,8 @@ const programProgress = computed(() => store.getClientProgramProgress(store.acti
 
 // AI Scanner Modals
 const showCamera = ref(false)
+const isAnalyzing = ref(false)
+const isSavingMeal = ref(false)
 const showReview = ref(false)
 const scannedImageUrl = ref('')
 const scannedMealType = ref<'Breakfast' | 'Lunch' | 'Dinner' | 'Snack'>('Lunch')
@@ -37,6 +44,7 @@ const handlePhotoCaptured = async (payload: { imageBase64: string; mealType: 'Br
   scannedMealType.value = payload.mealType
   showCamera.value = false
   scanError.value = ''
+  isAnalyzing.value = true
 
   try {
     const res: any = await $fetch('/api/ai/scan-food', {
@@ -58,12 +66,52 @@ const handlePhotoCaptured = async (payload: { imageBase64: string; mealType: 'Br
   } catch (err) {
     console.error('Error scanning food:', err)
     scanError.value = 'Could not analyze meal photo right now. Please try again.'
+  } finally {
+    isAnalyzing.value = false
   }
 }
 
-const handleMealSaved = (payload: any) => {
-  store.addMeal(payload)
-  showReview.value = false
+const handleMealSaved = async (payload: any) => {
+  isSavingMeal.value = true
+  try {
+    let finalImageUrl = payload.image_url
+    try {
+      const uploadRes: any = await $fetch('/api/storage/upload-meal', {
+        method: 'POST',
+        body: {
+          imageBase64: payload.image_url,
+          userId: auth.authUser.value?.id || store.activeClientId.value
+        }
+      })
+      if (uploadRes?.url) finalImageUrl = uploadRes.url
+    } catch {
+      // keep compressed inline fallback
+    }
+
+    const saved = store.addMeal({
+      ...payload,
+      image_url: finalImageUrl
+    })
+
+    if (isConfigured && supabase && auth.authUser.value && !store.isDemoAccount.value) {
+      await supabase.from('meal_logs').insert({
+        client_id: auth.authUser.value.id,
+        image_url: finalImageUrl,
+        meal_type: saved.meal_type,
+        items: saved.items,
+        total_calories: saved.total_calories,
+        total_protein: saved.total_protein,
+        total_carbs: saved.total_carbs,
+        total_fat: saved.total_fat,
+        coach_comment: saved.coach_comment,
+        logged_at: saved.logged_at
+      })
+    }
+
+    showReview.value = false
+  } finally {
+    isSavingMeal.value = false
+  }
 }
 
 // Countdown timer for next session
@@ -89,9 +137,20 @@ const updateCountdown = () => {
   countdownText.value = `${hours}h ${minutes}m away`
 }
 
-onMounted(() => {
+onMounted(async () => {
   updateCountdown()
   timer = setInterval(updateCountdown, 60000)
+
+  if (isConfigured && supabase && auth.authUser.value && !store.isDemoAccount.value) {
+    const { data, error } = await supabase
+      .from('meal_logs')
+      .select('*')
+      .eq('client_id', auth.authUser.value.id)
+      .order('logged_at', { ascending: false })
+    if (!error && data && data.length > 0) {
+      store.setMealLogs(data as MealLog[])
+    }
+  }
 })
 
 onUnmounted(() => {
@@ -437,6 +496,13 @@ const handleCancelSession = () => {
       @close="showCamera = false"
     />
 
+    <!-- Live AI Processing Loading Overlay -->
+    <MealScanningOverlay
+      v-if="isAnalyzing"
+      :imageUrl="scannedImageUrl"
+      statusText="Analyzing Your Plate..."
+    />
+
     <!-- Review & Edit Modal -->
     <MealReviewModal
       v-if="showReview"
@@ -444,6 +510,7 @@ const handleCancelSession = () => {
       :mealType="scannedMealType"
       :initialItems="initialParsedItems"
       :coachTip="aiCoachTip"
+      :saving="isSavingMeal"
       @save="handleMealSaved"
       @cancel="showReview = false"
     />
