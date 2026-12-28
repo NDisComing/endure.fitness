@@ -25,7 +25,7 @@ export default defineNuxtConfig({
       name: 'Endure Fitness Online PT',
       short_name: 'EndurePT',
       description: 'Online Personal Training portal — assessments, weekly check-ins, workouts, and nutrition tracking.',
-      start_url: '/client',
+      start_url: '/dashboard',
       scope: '/',
       theme_color: '#FFFCF4',
       background_color: '#FFFCF4',

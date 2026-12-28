@@ -31,7 +31,7 @@ onMounted(() => {
     (window.navigator as any).standalone === true
   ) {
     isStandalone.value = true
-    router.replace('/client')
+    router.replace('/dashboard')
     return
   }
 

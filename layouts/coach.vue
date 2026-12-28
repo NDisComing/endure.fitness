@@ -108,7 +108,7 @@ const switchToClient = () => {
           <span>Sign Out</span>
         </button>
         <NuxtLink
-          to="/"
+          to="/?view=site"
           class="w-full block text-center text-brand-charcoal/60 hover:text-brand-accent text-xs py-1 transition-colors"
         >
           ← Return to Public Website

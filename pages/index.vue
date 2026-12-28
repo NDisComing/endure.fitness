@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { onMounted } from 'vue'
 import HeroSection from '~/components/landing/HeroSection.vue'
 import TrainerBio from '~/components/landing/TrainerBio.vue'
 import WhyInHome from '~/components/landing/WhyInHome.vue'
@@ -10,6 +11,20 @@ import FloatingChatWidget from '~/components/landing/FloatingChatWidget.vue'
 
 definePageMeta({
   layout: 'default'
+})
+
+const route = useRoute()
+const router = useRouter()
+
+// If launched from iPhone/Android Home Screen icon (standalone PWA), skip landing page and go straight to portal
+onMounted(() => {
+  const isStandalone =
+    window.matchMedia('(display-mode: standalone)').matches ||
+    (window.navigator as any).standalone === true
+
+  if (isStandalone && route.query.view !== 'site') {
+    router.replace('/dashboard')
+  }
 })
 
 useHead({
