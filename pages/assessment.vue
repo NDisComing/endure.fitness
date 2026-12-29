@@ -248,7 +248,7 @@ const generateBlueprint = async () => {
       <div v-if="analyzing" class="min-h-[75vh] flex flex-col items-center justify-center text-center space-y-5">
         <div class="relative w-20 h-20 flex items-center justify-center">
           <div class="absolute inset-0 rounded-3xl bg-brand-accent/20 animate-ping"></div>
-          <img src="/icons/icon-192.png" alt="EndurePT" class="w-16 h-16 rounded-2xl relative z-10 shadow-lg" />
+          <img src="/images/ef-logo-dark.svg" alt="EndurePT" class="w-16 h-16 rounded-2xl relative z-10 shadow-lg" />
         </div>
         <div class="space-y-1.5">
           <span class="text-[10px] font-bold uppercase tracking-widest text-brand-accent">Analysing Your Profile</span>

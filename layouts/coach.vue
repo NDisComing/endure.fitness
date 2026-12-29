@@ -35,7 +35,11 @@ const switchToClient = () => {
     <aside class="hidden lg:flex flex-col w-72 bg-brand-gray border-r border-brand-charcoal/10 shrink-0">
       <!-- Brand Logo -->
       <div class="h-20 flex items-center px-6 border-b border-brand-charcoal/10 gap-3">
-        <Icon name="ph:barbell-fill" class="w-8 h-8 text-brand-accent animate-pulse-slow" />
+        <img
+          src="/images/ef-logo-dark.svg"
+          alt="Endure Fitness"
+          class="w-10 h-10 rounded-xl shadow-sm border border-brand-charcoal/15 shrink-0"
+        />
         <div>
           <span class="font-heading font-black text-xl tracking-tighter uppercase text-brand-charcoal">Endure<span class="text-brand-accent">Admin</span></span>
           <p class="text-[10px] text-brand-accent font-bold uppercase tracking-wider">Coach Command Hub</p>

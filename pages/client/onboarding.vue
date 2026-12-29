@@ -575,7 +575,7 @@ const submitAll = async () => {
           <div class="space-y-6">
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-2.5">
-                <img src="/icons/icon-192.png" alt="EndurePT" class="w-10 h-10 rounded-2xl shadow-sm border border-brand-charcoal/10" />
+                <img src="/images/ef-logo-dark.svg" alt="EndurePT" class="w-10 h-10 rounded-2xl shadow-sm border border-brand-charcoal/10" />
                 <div>
                   <span class="font-heading font-black text-base uppercase text-brand-charcoal block leading-none">EndurePT</span>
                   <span class="text-[10px] font-bold uppercase tracking-widest text-brand-accent">Private Coaching</span>

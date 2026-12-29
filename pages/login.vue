@@ -86,7 +86,7 @@ const handleSubmit = async () => {
       <!-- Brand Header -->
       <div class="text-center space-y-2">
         <img
-          src="/icons/icon-192.png"
+          src="/images/ef-logo-dark.svg"
           alt="Endure Fitness"
           class="w-16 h-16 rounded-2xl mx-auto shadow-md border border-brand-charcoal/10"
         />

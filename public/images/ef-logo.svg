@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="512" height="512" fill="none" role="img" aria-label="Endure Fitness EF Logo">
+  <!-- Letter F (back layer) -->
+  <path
+    d="M 91 67 H 178 V 87 H 93 V 109.5 H 178 V 129.5 H 93 V 172 H 73 V 85 A 18 18 0 0 1 91 67 Z"
+    fill="#393536"
+  />
+  <!-- Letter E (front layer) -->
+  <path
+    d="M 40 28 H 127 V 48 H 42 V 70.5 H 127 V 90.5 H 42 V 113 H 127 V 133 H 40 A 18 18 0 0 1 22 115 V 46 A 18 18 0 0 1 40 28 Z"
+    fill="#737373"
+  />
+</svg>

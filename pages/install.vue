@@ -83,7 +83,7 @@ const copyInstallLink = async () => {
       <!-- App Identity Card -->
       <div class="text-center space-y-3">
         <img
-          src="/icons/icon-192.png"
+          src="/images/ef-logo-dark.svg"
           alt="EndurePT"
           class="w-20 h-20 rounded-3xl mx-auto shadow-lg border border-brand-charcoal/10"
         />

@@ -46,24 +46,14 @@ watch(() => route.path, () => {
   >
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
       <div class="flex items-center justify-between h-20 gap-4">
-        <!-- Logo with uploaded Logo-icon.jpeg -->
+        <!-- Full Lossless ENDURE FITNESS Wordmark SVG -->
         <div class="flex-shrink-0">
-          <NuxtLink to="/" class="inline-flex items-center gap-3 group">
-            <div class="w-10 h-10 rounded-xl overflow-hidden shadow-sm border border-brand-earth/20 group-hover:border-brand-sage transition-all bg-black flex items-center justify-center shrink-0">
-              <img 
-                src="/images/Logo-icon.jpeg" 
-                alt="Endure Fitness" 
-                class="w-full h-full object-cover"
-              />
-            </div>
-            <div class="flex flex-col">
-              <span class="font-heading font-black text-xl tracking-tighter uppercase text-brand-charcoal leading-none">
-                Endure<span class="text-brand-sage">Fitness</span>
-              </span>
-              <span class="text-[9px] font-primary uppercase tracking-widest text-brand-muted mt-1 leading-none">
-                KL & Selangor Doorstep PT
-              </span>
-            </div>
+          <NuxtLink to="/" class="inline-flex items-center gap-3 group" aria-label="Endure Fitness Home">
+            <img
+              src="/images/endure-wordmark.svg"
+              alt="Endure Fitness"
+              class="h-10 sm:h-11 w-auto object-contain transition-opacity group-hover:opacity-85"
+            />
           </NuxtLink>
         </div>
 

@@ -97,7 +97,8 @@ export default defineNuxtConfig({
         { name: 'apple-mobile-web-app-status-bar-style', content: 'default' }
       ],
       link: [
-        { rel: 'icon', type: 'image/png', href: '/icons/icon-192.png' },
+        { rel: 'icon', type: 'image/svg+xml', href: '/images/ef-logo-dark.svg' },
+        { rel: 'icon', type: 'image/png', sizes: '192x192', href: '/icons/icon-192.png' },
         { rel: 'apple-touch-icon', sizes: '192x192', href: '/icons/icon-192.png' },
         { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
         { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' },

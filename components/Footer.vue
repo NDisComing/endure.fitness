@@ -6,20 +6,14 @@ const currentYear = new Date().getFullYear()
   <footer id="contact" class="bg-brand-gray border-t border-brand-earth/10 pt-16 pb-8 text-brand-charcoal">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
       <div class="grid grid-cols-1 md:grid-cols-4 gap-10 mb-12">
-        <!-- Brand Summary with Logo -->
+        <!-- Brand Summary with Full Wordmark SVG -->
         <div class="space-y-4 md:col-span-1">
-          <NuxtLink to="/" class="flex items-center gap-3">
-            <div class="w-10 h-10 rounded-2xl overflow-hidden shadow-sm border border-brand-earth/20 bg-black flex items-center justify-center shrink-0">
-              <img src="/images/Logo-icon.jpeg" alt="Endure Fitness" class="w-full h-full object-cover" />
-            </div>
-            <div>
-              <span class="font-heading font-black text-xl tracking-tighter uppercase text-brand-charcoal leading-none block">
-                Endure<span class="text-brand-sage">Fitness</span>
-              </span>
-              <span class="text-[9px] font-primary uppercase tracking-widest text-brand-muted block mt-0.5">
-                Kuala Lumpur & Selangor
-              </span>
-            </div>
+          <NuxtLink to="/" class="inline-block" aria-label="Endure Fitness Home">
+            <img
+              src="/images/endure-wordmark.svg"
+              alt="Endure Fitness"
+              class="h-11 w-auto object-contain"
+            />
           </NuxtLink>
           <p class="text-brand-muted text-xs leading-relaxed">
             Premium personal training delivered right to your doorstep across Kuala Lumpur & Selangor. Built for busy individuals—zero traffic, 100% privacy, and science-backed efficiency.

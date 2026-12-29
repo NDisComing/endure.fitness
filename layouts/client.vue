@@ -187,7 +187,7 @@ const switchToCoach = () => {
       <div class="relative w-full max-w-sm bg-brand-cream border border-brand-charcoal/15 rounded-3xl p-5 shadow-2xl z-10 space-y-4">
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2.5">
-            <img src="/icons/icon-192.png" alt="EndurePT" class="w-10 h-10 rounded-xl border border-brand-charcoal/10 shadow-sm" />
+            <img src="/images/ef-logo-dark.svg" alt="EndurePT" class="w-10 h-10 rounded-xl border border-brand-charcoal/10 shadow-sm" />
             <div>
               <h3 class="font-heading font-black text-lg text-brand-charcoal leading-tight">Add to Home Screen</h3>
               <p class="text-[11px] text-brand-muted">Use EndurePT like a native mobile app</p>
