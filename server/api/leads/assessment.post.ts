@@ -41,6 +41,12 @@ function computeBlueprint(input: LeadPayload) {
   if (input.primary_goal.includes('Fat Loss') || input.primary_goal.includes('Weight Loss')) {
     targetCalories = Math.max(1250, Math.round((maintenanceCalories - 400) / 10) * 10)
     paceText = '~0.35 – 0.55 kg / week sustainable fat loss'
+  } else if (input.primary_goal.includes('Discipline') || input.primary_goal.includes('Consistency')) {
+    const wantsWeightLoss = input.target_weight_kg && input.target_weight_kg < weight
+    targetCalories = wantsWeightLoss
+      ? Math.max(1300, Math.round((maintenanceCalories - 250) / 10) * 10)
+      : maintenanceCalories
+    paceText = 'Structured weekly accountability & unbreakable fitness habits'
   } else if (input.primary_goal.includes('Recomposition')) {
     targetCalories = Math.max(1350, Math.round((maintenanceCalories - 200) / 10) * 10)
     paceText = 'Gradual fat reduction while building lean muscle'
@@ -80,8 +86,10 @@ function computeBlueprint(input: LeadPayload) {
   }
 
   const coachNote =
-    challengeTips[input.biggest_challenge] ||
-    'Coach Yondy will fine-tune these starting numbers during your 1-on-1 onboarding consultation based on your real food log and recovery.'
+    input.primary_goal.includes('Discipline') || input.primary_goal.includes('Consistency')
+      ? 'Most people know what to do — they just need structured accountability. With weekly Sunday check-ins, daily meal & workout logs, and Coach Yondy tracking your adherence every week, you will stay consistent long after motivation fades.'
+      : challengeTips[input.biggest_challenge] ||
+        'Coach Yondy will fine-tune these starting numbers during your 1-on-1 onboarding consultation based on your real food log and recovery.'
 
   return {
     maintenance_calories: maintenanceCalories,

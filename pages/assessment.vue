@@ -22,7 +22,7 @@ const errorMsg = ref('')
 
 const form = ref({
   primary_goal: 'Fat Loss',
-  gender: 'Male' as 'Male' | 'Female' | 'Other',
+  gender: 'Male' as 'Male' | 'Female',
   age: 30 as number | null,
   height_cm: null as number | null,
   weight_kg: null as number | null,
@@ -34,6 +34,27 @@ const form = ref({
   full_name: '',
   email: '',
   phone: '+60 '
+})
+
+const liveBmiInfo = computed(() => {
+  const h = form.value.height_cm
+  const w = form.value.weight_kg
+  if (!h || !w || h < 100 || w < 25) return null
+  const value = Number((w / Math.pow(h / 100, 2)).toFixed(1))
+
+  if (value < 18.5) {
+    return { value: value.toFixed(1), category: 'Underweight', level: 'Low', range: '< 18.5', cardClass: 'bg-sky-500 text-white border-sky-600', badgeClass: 'bg-white/20 text-white', barIndex: 0 }
+  }
+  if (value < 25.0) {
+    return { value: value.toFixed(1), category: 'Normal Weight', level: 'Ideal', range: '18.5 – 24.9', cardClass: 'bg-emerald-500 text-white border-emerald-600', badgeClass: 'bg-white/20 text-white', barIndex: 1 }
+  }
+  if (value < 30.0) {
+    return { value: value.toFixed(1), category: 'Overweight', level: 'High', range: '25.0 – 29.9', cardClass: 'bg-amber-400 text-amber-950 border-amber-500', badgeClass: 'bg-amber-950/15 text-amber-950', barIndex: 2 }
+  }
+  if (value < 40.0) {
+    return { value: value.toFixed(1), category: 'Obese', level: 'Very High', range: '30.0 – 39.9', cardClass: 'bg-orange-500 text-white border-orange-600', badgeClass: 'bg-white/20 text-white', barIndex: 3 }
+  }
+  return { value: value.toFixed(1), category: 'Morbidly Obese', level: 'Extremely High', range: '≥ 40.0', cardClass: 'bg-red-600 text-white border-red-700', badgeClass: 'bg-white/20 text-white', barIndex: 4 }
 })
 
 const result = ref<{
@@ -53,6 +74,7 @@ const result = ref<{
 
 const goals = [
   { label: 'Fat Loss', desc: 'Drop body fat sustainably while keeping muscle', icon: 'ph:flame-fill' },
+  { label: 'Discipline & Consistency', desc: 'Stay accountable with weekly coach check-ins & structured habits so you never quit', icon: 'ph:target-fill' },
   { label: 'Body Recomposition', desc: 'Tone up, lose waist inches & build lean strength', icon: 'ph:sparkle-fill' },
   { label: 'Muscle & Strength', desc: 'Add lean mass with structured progressive overload', icon: 'ph:barbell-fill' },
   { label: 'Health & Energy', desc: 'Better stamina, habits, sleep & long-term fitness', icon: 'ph:heart-fill' }
@@ -372,8 +394,8 @@ const generateBlueprint = async () => {
               <div class="bg-brand-cream border border-brand-charcoal/10 rounded-3xl p-5 shadow-sm space-y-4">
                 <div>
                   <label class="field-label">Gender</label>
-                  <div class="grid grid-cols-3 gap-2">
-                    <button v-for="g in (['Male', 'Female', 'Other'] as const)" :key="g" type="button" @click="form.gender = g" :class="form.gender === g ? 'pill-active' : 'pill-idle'">{{ g }}</button>
+                  <div class="grid grid-cols-2 gap-2.5">
+                    <button v-for="g in (['Male', 'Female'] as const)" :key="g" type="button" @click="form.gender = g" :class="form.gender === g ? 'pill-active' : 'pill-idle'">{{ g }}</button>
                   </div>
                 </div>
 
@@ -396,6 +418,36 @@ const generateBlueprint = async () => {
                   <div>
                     <label class="field-label">Target Weight (kg)</label>
                     <input v-model.number="form.target_weight_kg" type="number" step="0.1" placeholder="68.0" class="field-input font-mono text-sm" />
+                  </div>
+                </div>
+
+                <!-- Dynamic Color-Coded BMI Snapshot -->
+                <div
+                  v-if="liveBmiInfo"
+                  class="rounded-2xl px-4 py-3.5 border shadow-sm space-y-2.5 transition-all duration-300"
+                  :class="liveBmiInfo.cardClass"
+                >
+                  <div class="flex items-center justify-between gap-2">
+                    <div>
+                      <span class="text-[10px] font-bold uppercase tracking-wider opacity-85 block">Your BMI Level</span>
+                      <div class="flex items-center gap-2 mt-0.5">
+                        <span class="font-heading font-black text-lg uppercase leading-none">{{ liveBmiInfo.category }}</span>
+                        <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full" :class="liveBmiInfo.badgeClass">
+                          {{ liveBmiInfo.level }}
+                        </span>
+                      </div>
+                    </div>
+                    <div class="text-right">
+                      <span class="font-mono font-black text-2xl leading-none block">{{ liveBmiInfo.value }}</span>
+                      <span class="text-[10px] font-mono opacity-85">{{ liveBmiInfo.range }}</span>
+                    </div>
+                  </div>
+                  <div class="grid grid-cols-5 gap-1 pt-0.5">
+                    <div class="h-1.5 rounded-full bg-sky-300" :class="liveBmiInfo.barIndex === 0 ? 'ring-2 ring-white opacity-100' : 'opacity-40'"></div>
+                    <div class="h-1.5 rounded-full bg-emerald-300" :class="liveBmiInfo.barIndex === 1 ? 'ring-2 ring-white opacity-100' : 'opacity-40'"></div>
+                    <div class="h-1.5 rounded-full bg-yellow-300" :class="liveBmiInfo.barIndex === 2 ? 'ring-2 ring-amber-950 opacity-100' : 'opacity-40'"></div>
+                    <div class="h-1.5 rounded-full bg-orange-300" :class="liveBmiInfo.barIndex === 3 ? 'ring-2 ring-white opacity-100' : 'opacity-40'"></div>
+                    <div class="h-1.5 rounded-full bg-red-300" :class="liveBmiInfo.barIndex === 4 ? 'ring-2 ring-white opacity-100' : 'opacity-40'"></div>
                   </div>
                 </div>
 

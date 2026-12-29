@@ -219,13 +219,66 @@ watch([form, screening, currentStep], () => {
   }
 }, { deep: true })
 
-// Live BMI helper for luxury personal feedback
-const liveBmi = computed(() => {
+// Live BMI helper with exact color-coded BMI Table category & level
+const liveBmiInfo = computed(() => {
   const h = form.value.personal.height_cm
   const w = form.value.personal.weight_kg
   if (!h || !w || h < 100 || w < 25) return null
-  const val = w / Math.pow(h / 100, 2)
-  return val.toFixed(1)
+  const value = Number((w / Math.pow(h / 100, 2)).toFixed(1))
+
+  if (value < 18.5) {
+    return {
+      value: value.toFixed(1),
+      category: 'Underweight',
+      level: 'Low',
+      range: '< 18.5',
+      cardClass: 'bg-sky-500 text-white border-sky-600',
+      badgeClass: 'bg-white/20 text-white',
+      barIndex: 0
+    }
+  }
+  if (value < 25.0) {
+    return {
+      value: value.toFixed(1),
+      category: 'Normal Weight',
+      level: 'Ideal',
+      range: '18.5 – 24.9',
+      cardClass: 'bg-emerald-500 text-white border-emerald-600',
+      badgeClass: 'bg-white/20 text-white',
+      barIndex: 1
+    }
+  }
+  if (value < 30.0) {
+    return {
+      value: value.toFixed(1),
+      category: 'Overweight',
+      level: 'High',
+      range: '25.0 – 29.9',
+      cardClass: 'bg-amber-400 text-amber-950 border-amber-500',
+      badgeClass: 'bg-amber-950/15 text-amber-950',
+      barIndex: 2
+    }
+  }
+  if (value < 40.0) {
+    return {
+      value: value.toFixed(1),
+      category: 'Obese',
+      level: 'Very High',
+      range: '30.0 – 39.9',
+      cardClass: 'bg-orange-500 text-white border-orange-600',
+      badgeClass: 'bg-white/20 text-white',
+      barIndex: 3
+    }
+  }
+  return {
+    value: value.toFixed(1),
+    category: 'Morbidly Obese',
+    level: 'Extremely High',
+    range: '≥ 40.0',
+    cardClass: 'bg-red-600 text-white border-red-700',
+    badgeClass: 'bg-white/20 text-white',
+    barIndex: 4
+  }
 })
 
 const workingSchedules = ['Regular office hours (9am–6pm)', 'Shift work', 'Work from home', 'Freelance / Self-employed', 'Student', 'Others']
@@ -250,7 +303,7 @@ const exerciseTypes = ['Weight Training', 'Running', 'Cycling', 'Swimming', 'Wal
 const equipmentOptions = ['Full Gym', 'Dumbbells', 'Resistance Bands', 'Barbell', 'Treadmill', 'Exercise Bike', 'Bodyweight Only', 'No Equipment']
 const consistencyBarriers = ['Lack of time', 'Low energy / fatigue', 'No clear plan', 'Gym intimidation', 'Frequent travel', 'Joint discomfort / pain', 'Lack of accountability']
 const recoveryChallenges = ['Poor sleep', 'Work stress', 'Insufficient rest', 'Muscle soreness', 'Lack of nutrition', 'Not drinking enough water', 'Excessive training', 'Irregular lifestyle', 'Others']
-const primaryGoals = ['Weight Loss', 'Fat Loss', 'Muscle Building', 'Body Recomposition', 'Improve Fitness & Stamina', 'Improve Strength', 'Improve Overall Health']
+const primaryGoals = ['Fat Loss', 'Discipline & Consistency', 'Weight Loss', 'Muscle Building', 'Body Recomposition', 'Improve Fitness & Stamina', 'Improve Strength', 'Improve Overall Health']
 const supportOptions = ['Personalised Workout Plan', 'Personalised Nutrition Guidance', 'Weekly Progress Tracking', 'Weekly Accountability', 'Exercise Demonstration Videos', 'Regular Coach Feedback', 'Lifestyle & Habit Guidance']
 
 const splitRecommendation = computed(() => {
@@ -621,9 +674,9 @@ const submitAll = async () => {
 
                   <div>
                     <label class="field-label">Gender *</label>
-                    <div class="grid grid-cols-3 gap-2">
+                    <div class="grid grid-cols-2 gap-2.5">
                       <button
-                        v-for="g in ['Male', 'Female', 'Other']"
+                        v-for="g in ['Male', 'Female']"
                         :key="g"
                         type="button"
                         @click="form.personal.gender = g"
@@ -635,27 +688,54 @@ const submitAll = async () => {
                   </div>
 
                   <div class="grid grid-cols-2 gap-3">
-                    <div>
+                    <div class="min-w-0">
                       <label class="field-label">Height (cm) *</label>
                       <input v-model.number="form.personal.height_cm" type="number" step="0.1" placeholder="172" class="field-input font-mono text-sm" />
                     </div>
-                    <div>
+                    <div class="min-w-0">
                       <label class="field-label">Current Weight (kg) *</label>
                       <input v-model.number="form.personal.weight_kg" type="number" step="0.1" placeholder="78.5" class="field-input font-mono text-sm" />
                     </div>
                   </div>
 
-                  <div v-if="liveBmi" class="bg-brand-earth text-white rounded-2xl px-4 py-3 flex items-center justify-between text-xs">
-                    <span class="text-white/80">Baseline BMI Snapshot</span>
-                    <span class="font-mono font-bold text-brand-sand text-sm">{{ liveBmi }}</span>
+                  <!-- Dynamic Color-Coded BMI Snapshot -->
+                  <div
+                    v-if="liveBmiInfo"
+                    class="rounded-2xl px-4 py-3.5 border shadow-sm space-y-2.5 transition-all duration-300"
+                    :class="liveBmiInfo.cardClass"
+                  >
+                    <div class="flex items-center justify-between gap-2">
+                      <div>
+                        <span class="text-[10px] font-bold uppercase tracking-wider opacity-85 block">Baseline BMI Snapshot</span>
+                        <div class="flex items-center gap-2 mt-0.5">
+                          <span class="font-heading font-black text-lg uppercase leading-none">{{ liveBmiInfo.category }}</span>
+                          <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full" :class="liveBmiInfo.badgeClass">
+                            {{ liveBmiInfo.level }}
+                          </span>
+                        </div>
+                      </div>
+                      <div class="text-right">
+                        <span class="font-mono font-black text-2xl leading-none block">{{ liveBmiInfo.value }}</span>
+                        <span class="text-[10px] font-mono opacity-85">{{ liveBmiInfo.range }}</span>
+                      </div>
+                    </div>
+
+                    <!-- 5-Zone Color Scale Indicator -->
+                    <div class="grid grid-cols-5 gap-1 pt-0.5">
+                      <div class="h-1.5 rounded-full bg-sky-300" :class="liveBmiInfo.barIndex === 0 ? 'ring-2 ring-white opacity-100' : 'opacity-40'"></div>
+                      <div class="h-1.5 rounded-full bg-emerald-300" :class="liveBmiInfo.barIndex === 1 ? 'ring-2 ring-white opacity-100' : 'opacity-40'"></div>
+                      <div class="h-1.5 rounded-full bg-yellow-300" :class="liveBmiInfo.barIndex === 2 ? 'ring-2 ring-amber-950 opacity-100' : 'opacity-40'"></div>
+                      <div class="h-1.5 rounded-full bg-orange-300" :class="liveBmiInfo.barIndex === 3 ? 'ring-2 ring-white opacity-100' : 'opacity-40'"></div>
+                      <div class="h-1.5 rounded-full bg-red-300" :class="liveBmiInfo.barIndex === 4 ? 'ring-2 ring-white opacity-100' : 'opacity-40'"></div>
+                    </div>
                   </div>
 
                   <div class="grid grid-cols-2 gap-3">
-                    <div>
+                    <div class="min-w-0">
                       <label class="field-label">Age</label>
                       <input v-model.number="form.personal.age" type="number" min="15" max="90" placeholder="30" class="field-input font-mono" />
                     </div>
-                    <div>
+                    <div class="min-w-0">
                       <label class="field-label">Date of Birth</label>
                       <input v-model="form.personal.dob" type="date" class="field-input" />
                     </div>
@@ -1256,7 +1336,7 @@ const submitAll = async () => {
   @apply block text-[11px] font-bold text-brand-charcoal/80 mb-1.5;
 }
 .field-input {
-  @apply w-full bg-brand-dark border border-brand-charcoal/15 rounded-2xl px-3.5 py-3 text-xs text-brand-charcoal placeholder-brand-charcoal/40 focus:outline-none focus:border-brand-accent transition-colors;
+  @apply w-full min-w-0 max-w-full bg-brand-dark border border-brand-charcoal/15 rounded-2xl px-3.5 py-3 text-xs text-brand-charcoal placeholder-brand-charcoal/40 focus:outline-none focus:border-brand-accent transition-colors appearance-none;
 }
 .pill-active {
   @apply py-2.5 px-3 rounded-2xl text-xs font-bold bg-brand-earth text-white border-2 border-brand-earth transition-all active:scale-95 shadow-sm;
